@@ -927,6 +927,29 @@ class TopicThesisTests(unittest.TestCase):
                 "papers": [], "variables": []}
         self.assertTrue(any("共同方法變異" in q["text"] for q in exam.predict_rules(snap)))
 
+    def test_questions_follow_the_document(self):
+        notes = "\n".join(["高等研究方法", "2026.04.23 報告者：某某", "質性研究與量化研究之對比", "獲取的見解程度", "高", "獲取的見解程度", "低",
+                            "研究速度", "快", "研究速度", "慢", "觀察法與研究流程", "選擇觀察方法", "資料蒐集設計", "抽樣設計", "準備觀察檢查表",
+                            "觀察法的優點與局限性", "方法論適配(Methodological Fit)是內部一致性", "文章引入了一個權變框架(Contingency Framework)",
+                            "摘要 (Abstract)", "本文比較三種質性理論建構之比較，Gioia (2013)、Eisenhardt (1989)、Langley (1999)，Gioia (2012)、Eisenhardt (2007)、Langley (2013)"])
+        r = exam.from_paper_rules(notes, "0423Qualitative_and_Observational_Research.pdf")
+        f, texts = r["facts"], [q["text"] for q in r["questions"]]
+        self.assertEqual(f["kind"], "notes")
+        self.assertEqual(f["title"], "Qualitative and Observational Research")
+        self.assertTrue(any("質性研究與量化研究" in t and "研究速度" in t for t in texts), texts)
+        self.assertTrue(any("選擇觀察方法→資料蒐集設計" in t for t in texts), texts)
+        self.assertTrue(any("觀察法的優點與限制" in t for t in texts), texts)
+        self.assertTrue(any("方法論適配（Methodological Fit）" in t and "權變框架（Contingency Framework）" in t for t in texts), texts)
+        self.assertFalse(any("Abstract" in t or "審稿人" in t or "5C" in t for t in texts), texts)
+        self.assertTrue(any("3種質性理論建構" in t and "Gioia" in t for t in texts), texts)
+        review = "Scale Adaptation: A Review and Best-Practice Recommendations\n" + "We reviewed 500 articles. We identified 10 ways, which we organized into four broad categories. These latter two criteria are rare. " * 3
+        r = exam.from_paper_rules(review, "r.pdf")
+        texts = [q["text"] for q in r["questions"]]
+        self.assertEqual(r["facts"]["kind"], "review")
+        self.assertTrue(any("回顧了哪些研究" in t for t in texts) and any("four broad categories" in t for t in texts), texts)
+        self.assertFalse(any("criteria" in t for t in texts) or any("評論這樣的研究設計" in t for t in texts), texts)
+        self.assertTrue(all(q["rubric"] and q["qtype"] for q in r["questions"]))
+
     def test_questions_from_paper_text(self):
         text = ("Trust and online shopping intention\nAbstract\nWe surveyed 300 online shoppers with a questionnaire.\n"
                 "H1: Perceived usefulness positively affects purchase intention.\nH2: Trust moderates the relationship between perceived usefulness and purchase intention.\n"

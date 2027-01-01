@@ -260,9 +260,9 @@ def paper_facts(text: str, filename: str = "") -> dict:
     if first is not None:
         title = head[first]
         nxt = head[first + 1] if first + 1 < len(head) else ""
-        label = re.search(r"^[^:：]{0,10}[:：]|教授|研究生|作者|advisor|author|student|university|大學|學系|研究所", nxt, re.I)
-        if nxt and titleish(nxt) and not label and not re.search(r"[:：]", title) and not head[first].endswith((".", "。")) and len(title) < 90:
-            title += ("" if topic_mod.has_cjk(title) else " ") + head[first + 1]  # titles often wrap onto a second line
+        label = re.search(r"^(?:作者|報告者?|授課|指導|學生|日期|author|advisor|student|date|by)\s*[:：]|教授|研究生|作者|advisor|author|student|university|大學|學系|研究所", nxt, re.I)
+        if nxt and titleish(nxt) and not label and not head[first].endswith((".", "。")) and len(title) < 90:
+            title += ("：" if topic_mod.has_cjk(title) and topic_mod.has_cjk(nxt) else " ") + head[first + 1]  # a wrapped title, or title and subtitle
             last = head[first + 2] if first + 2 < len(head) else ""
             if last and len(last.split()) <= 3 and re.fullmatch(r"[A-Z][A-Za-z\- ]+", last) and not org.search(last):
                 title += " " + last
@@ -292,43 +292,258 @@ def _facts(title: str, text: str, filename: str, lines: list[str]) -> dict:
                "content", "downloaded", "subject", "https", "academy", "management", "chapter", "stage", "press", "university", "would", "could", "should", "other", "about", "there", "where", "have", "been", "were", "also", "more", "than", "such", "they", "many"}
     terms = [p for p, n in pairs.most_common(12) if n >= 5 and not (set(p.split()) & generic)][:5]
     covered = set(" ".join(terms).split())
-    terms += [w for w, n in singles.most_common(60) if n >= 5 and w not in generic and not any(c.startswith(w[:5]) for c in covered)][: 8 - len(terms)]
-    return {"title": title[:200], "methods": methods[:4], "hypotheses": hyps, "terms": terms, "chars": len(text)}
+    terms += [w for w, n in singles.most_common(60) if n >= 5 and w not in generic and w not in GENERIC_ZH and not any(c.startswith(w[:5]) for c in covered)][: 8 - len(terms)]
+    proper = _proper_nouns(text)
+    terms = [t for t in terms if not (set(t.split()) & proper)]
+    facts = {"title": title[:200], "methods": methods[:4], "hypotheses": hyps, "terms": terms, "chars": len(text)}
+    facts.update(doc_signals(text, lines, proper))
+    facts["kind"] = _doc_kind(text, lines, facts)
+    return facts
+
+
+ZH_NUM = {"兩": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+EN_NUM = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+SECTION_WORDS = set("abstract introduction method methods results discussion conclusion conclusions references appendix background "
+                    "research question research questions literature review limitations implications future research keywords".split(" ")) | {
+    "research question", "research questions", "literature review", "future research"}
+GENERIC_ZH = set("理論 資料 方法 問題 研究 蒐集 過程 分析 結果 目的 內容 概念 部分 方式 情況 影響 作者 文章 報告 本文 我們 他們 因此 以及 透過 進行".split())
+
+
+def _proper_nouns(text: str) -> set[str]:
+    """Lower-case forms of words that are almost always capitalised in the text (author names, places)."""
+    caps, total = Counter(), Counter()
+    for w in re.findall(r"(?<![.!?]\s)\b[A-Za-z][a-z]{2,}\b", text[:150_000]):
+        total[w.lower()] += 1
+        if w[0].isupper():
+            caps[w.lower()] += 1
+    return {w for w, n in total.items() if n >= 3 and caps[w] / n >= 0.85 and w not in topic_mod.EN_STOP}
+
+
+def _short(ln: str, limit: int = 18) -> bool:
+    return 1 < len(ln) <= limit and not re.search(r"[。，,.;；:：!?？]$", ln)
+
+
+def doc_signals(text: str, lines: list[str], proper: set[str] | None = None) -> dict:
+    """What the document itself offers to ask about: bilingual terms, comparisons, lists of N things,
+    pros and cons, and step-by-step processes (typical of lecture notes and seminar slides)."""
+    proper = proper or set()
+    terms: list[tuple[str, str]] = []
+    seen = set()
+    for zh, en in re.findall(r"([\u4e00-\u9fff]{2,12})\s*[（(]\s*([A-Z][A-Za-z\-]+(?:[ \-][A-Za-z\-]+){0,4})\s*[)）]", text):
+        if len(zh) > 6:  # 「文章引入了一個權變框架」→「權變框架」
+            zh = re.split(r"了|是|為|一個|一種|的|將|以|在", zh)[-1]
+        key = en.lower()
+        if key in SECTION_WORDS or key in seen or len(zh) < 2 or zh in GENERIC_ZH:
+            continue
+        seen.add(key); terms.append((zh, en))
+    terms = [(a, b) for a, b in terms if not any(a and a != c and a in c for c, _ in terms)]  # 「適配」 inside 「方法論適配」
+    for en in re.findall(r"(?m)^[（(]\s*([A-Z][A-Za-z\-]+(?: [A-Za-z\-]+){0,4})\s*[)）]$", text):
+        if en.lower() not in seen:
+            seen.add(en.lower()); terms.append(("", en))
+
+    comparisons = []
+    for i, ln in enumerate(lines):
+        m = (re.search(r"([\u4e00-\u9fffA-Za-z]{2,12})(?:與|和|及|vs\.?|VS)([\u4e00-\u9fffA-Za-z]{2,12}?)(?:之|的)?(?:對比|比較|差異|異同)", ln)
+             or re.search(r"\b([A-Za-z][a-z]+(?: [a-z]+)?)\s+(?:vs\.?|versus)\s+([a-z]+(?: [a-z]+)?)", ln, re.I))
+        if not m or len(ln) > 60 or any(re.match(r"^(?:及|以|並|其|而|與|和|的|在|將|對)", g) for g in (m.group(1), m.group(2))):
+            continue
+        window = [x for x in lines[i + 1: i + 24] if _short(x, 14)]
+        dims = [x for x, n in Counter(window).items() if n >= 2][:6]
+        comparisons.append({"a": m.group(1), "b": m.group(2), "dims": dims})
+
+    lists = []
+    for m in re.finditer(r"([三四五六七八九兩二]|[2-9])\s*(?:種|個|項|大|類|階段|步驟)([\u4e00-\u9fff]{2,10})", text[:200_000]):
+        n = ZH_NUM.get(m.group(1)) or int(m.group(1))
+        what = re.sub(r"(?:之間)?(?:之|的)?(?:比較|異同|差異)$", "", m.group(2))
+        if len(what) >= 2:
+            lists.append({"n": n, "what": what, "zh": True})
+    for m in re.finditer(r"\b(two|three|four|five|six|seven|eight)\s+((?:[a-z\-]+ ){0,2}(?:approaches|types|recommendations|steps|stages|dimensions|criteria|strategies|elements|categories|forms|issues|practices|conditions|principles|questions))\b", text[:200_000], re.I):
+        before = text[max(0, m.start() - 200): m.start()]
+        if re.search(r"\b(?:these|those|latter|former|both|other|the)\s+$", before, re.I):
+            continue  # "these latter two criteria" points back; it does not announce a list
+        clause = re.split(r"(?<=[.;:!?])\s+", before)[-1].replace("\n", " ")
+        quote = re.sub(r"\s+", " ", (clause + text[m.start(): m.end()]))[-140:].strip()
+        lists.append({"n": EN_NUM[m.group(1).lower()], "what": m.group(2).lower(), "zh": False, "quote": quote})
+    uniq, keys = [], set()
+    for x in lists:
+        k = (x["n"], x["what"][:6])
+        if k not in keys:
+            keys.add(k); uniq.append(x)
+    # scholars the text cites ("Gioia (2013)", "Eisenhardt & Graebner, 2007", "Langley et al. 1999")
+    cited = Counter(m.lower() for m in re.findall(r"\b([A-Z][a-z]{3,})(?:\s*(?:&|and)\s*[A-Z][a-z]+)?(?:\s+et\s+al\.?)?,?\s*[(（]?(?:19|20)\d{2}", text[:150_000]))
+    cited.update(m.lower() for m in re.findall(r"\b([A-Z][a-z]{3,})\s*(?:方法|的方法|學派|取向|approach|method)", text[:150_000]))
+    names = [w for w, n in cited.most_common(8) if n >= 2 and w not in SECTION_WORDS and w not in {"journal", "management", "academy", "review", "table", "figure"}]
+
+    proscons = []
+    for m in re.finditer(r"([\u4e00-\u9fffA-Za-z]{2,10}?)的?(?:優點與(?:局限性?|限制|缺點)|優缺點|優勢與(?:限制|局限))", text):
+        proscons.append(m.group(1))
+    for m in re.finditer(r"\b(?:advantages|strengths|benefits) and (?:limitations|disadvantages|weaknesses|drawbacks) of ([a-z][a-z \-]{2,40}?)(?:[.,;:)]|\s(?:is|are|in|for)\b)", text, re.I):
+        proscons.append(m.group(1).strip())
+
+    processes = []
+    for i, ln in enumerate(lines):
+        m = re.fullmatch(r"([^，,。：:；;]{2,12}?)(?:與|和)?(?:研究)?(?:流程|步驟|程序)", ln)
+        if not m:
+            continue
+        steps = []
+        for x in lines[i + 1: i + 10]:
+            if not _short(x, 16) or re.match(r"[\d０-９]", x) or re.search(r"[，,：:]", x) or len(x) < 3:
+                break
+            steps.append(x)
+        if len(steps) >= 3:
+            processes.append({"what": m.group(1), "steps": steps[:8]})
+
+    slides = bool(re.search(r"報告者|授課(?:老師|教授)|簡報大綱|^大綱$|slides?\b", "\n".join(lines[:40]), re.I | re.M))
+    return {"bilingual": terms[:10], "comparisons": comparisons[:3], "lists": uniq[:4], "names": names, "proscons": list(dict.fromkeys(proscons))[:3],
+            "processes": processes[:2], "slides": slides}
+
+
+def _doc_kind(text: str, lines: list[str], f: dict) -> str:
+    head = (f.get("title") or "") + " " + text[:4000]
+    short_lines = sum(1 for ln in lines if len(ln) <= 20)
+    if f.get("slides") or (lines and short_lines / len(lines) > 0.55 and len(text) < 40_000):
+        return "notes"
+    if re.search(r"\breview\b|best[- ]practice|meta-analy|文獻回顧|系統性回顧|後設分析", head, re.I):
+        return "review"
+    if f.get("hypotheses") or re.search(r"\bhypothes[ie]s\b|假設\s*[一二三四1-9]", text[:60_000], re.I):
+        return "empirical"
+    if re.search(r"\bframework\b|\bwe propose\b|\bconceptual\b|框架|模型", head, re.I):
+        return "conceptual"
+    return "empirical" if f.get("methods") else "conceptual"
 
 
 def from_paper_rules(text: str, filename: str = "", folder: str = "", lang: str = "zh") -> dict:
+    """Questions built from what this document actually contains. Content-specific questions come first
+    (its comparisons, lists, terms, processes); the general ones are chosen by the kind of document."""
     f = paper_facts(text, filename)
     zh = lang != "en"
+    kind = f["kind"]
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:40]
+    on_cover = any(f["title"][:10] in ln for ln in lines[:2])  # slide decks: a title not on the cover is just some slide's heading
+    if kind == "notes" and (not on_cover or re.search(r"\d{4}[./-]\d{1,2}|報告|[、，,]|^[\u4e00-\u9fff]{2,6}$", f["title"]) or len(f["title"]) > 40):
+        stem = re.sub(r"^[0-9a-f]{8}-|\.[A-Za-z0-9]+$", "", filename).replace("_", " ").strip()
+        f["title"] = re.sub(r"^\d{3,4}\s*", "", stem) or f["title"]
     name = f"「{f['title']}」" if zh else f"“{f['title']}”"
+    it = {"notes": ("這份講義", "these notes"), "review": ("該文", "the paper"), "conceptual": ("該文", "the paper"), "empirical": ("該文", "the paper")}[kind]
     out = []
 
-    def add(q_zh, q_en, o_zh, o_en, level="medium", reason=""):
-        out.append({"text": q_zh if zh else q_en, "outline": o_zh if zh else o_en, "difficulty": level, "reason": reason, "folder": folder})
+    def add(q_zh, q_en, o_zh, o_en, level="medium", reason="", qtype=""):
+        text_ = q_zh if zh else q_en
+        if any(q["text"] == text_ for q in out):
+            return
+        out.append({"text": text_, "outline": o_zh if zh else o_en, "difficulty": level, "reason": reason, "folder": folder,
+                    "qtype": qtype or qtype_of(text_)})
 
-    add(f"請以 5C 架構說明{name}一文：既有共識、研究缺口、為何重要、作者如何解決，以及主要貢獻。", f"Using the 5C structure, explain {name}: common ground, gap, why it matters, course of action and contribution.",
-        "1. Common ground：文獻已知什麼\n2. Complication：缺口、問題或謎題\n3. Concern：為什麼重要\n4. Course of action：研究設計與資料\n5. Contribution：理論與實務貢獻",
-        "1. Common ground\n2. Complication: the gap\n3. Concern: why it matters\n4. Course of action: design and data\n5. Contribution", "easy", "5C")
+    def label(zh_name: str, en_name: str) -> str:
+        if zh:
+            return f"{zh_name}（{en_name}）" if zh_name and en_name else (zh_name or en_name)
+        return en_name or zh_name
+
+    # ---- content-specific
+    for c in f["comparisons"]:
+        dims = c["dims"] or (["目的", "資料與樣本", "分析方式", "適用情境"] if zh else ["aims", "data and sample", "analysis", "when to use"])
+        d_zh, d_en = "、".join(dims), ", ".join(dims)
+        add(f"請比較{c['a']}與{c['b']}：至少從{d_zh}等面向說明差異，並各舉一個適合使用的研究情境。",
+            f"Compare {c['a']} and {c['b']} on {d_en}, and give a research situation suited to each.",
+            "\n".join([f"{i + 1}. {d}：兩者各自的特徵" for i, d in enumerate(dims)] + [f"{len(dims) + 1}. 各自適用的研究問題與情境", f"{len(dims) + 2}. 結論：依研究問題選擇，兩者可互補"]),
+            "\n".join([f"{i + 1}. {d}: how each differs" for i, d in enumerate(dims)] + [f"{len(dims) + 1}. Situations suited to each", f"{len(dims) + 2}. Conclusion"]),
+            "medium", "comparison", "compare")
+    for p in f["processes"]:
+        steps = p["steps"]
+        add(f"請依序說明{p['what']}的流程（{'→'.join(steps[:6])}），並指出每一步最容易出錯的地方。",
+            f"Walk through the {p['what']} process ({' → '.join(steps[:6])}) and name the most common mistake at each step.",
+            "\n".join(f"{i + 1}. {st}：做什麼、注意什麼" for i, st in enumerate(steps)) + f"\n{len(steps) + 1}. 整體流程如何確保資料品質",
+            "\n".join(f"{i + 1}. {st}: what and watch-outs" for i, st in enumerate(steps)) + f"\n{len(steps) + 1}. How the process protects data quality",
+            "medium", "process", "explain")
+    for x in f["proscons"][:1]:
+        add(f"請說明{x}的優點與限制，並提出在研究中降低這些限制的做法。", f"Explain the advantages and limitations of {x}, and how a study can reduce the limitations.",
+            f"1. {x}的定義與適用情境\n2. 優點（至少三項）\n3. 限制（至少三項）\n4. 降低限制的做法（設計、程序、搭配其他方法）\n5. 結論",
+            f"1. What {x} is and when it fits\n2. Advantages (three or more)\n3. Limitations (three or more)\n4. Reducing the limitations\n5. Conclusion",
+            "easy", "pros and cons", "explain")
+    approachy = re.compile(r"方法|理論|建構|學派|取向|類型|策略|觀點|approach|method|theor|type|strateg|recommend|criteri|categor", re.I)
+    lists = sorted([x for x in f["lists"] if approachy.search(x["what"])], key=lambda x: -x["n"])[:2]
+    used_names = set()
+    for L_ in lists:
+        names = f["names"][:L_["n"]] if len(f["names"]) >= L_["n"] and re.search(r"方法|理論|建構|學派|取向|approach|method|theor", L_["what"], re.I) else []
+        if names and tuple(names) in used_names:
+            continue  # the same three scholars again: one question is enough
+        used_names.add(tuple(names))
+        what_q = L_["what"] if L_["zh"] or not zh else f"「{L_['what']}」"
+        if not re.search(r"方法|理論|建構|學派|取向|類型|策略|觀點|approach|method|theor|type|strateg", L_["what"], re.I):
+            # categories, criteria, recommendations: ask what they are, not how they compare as methods
+            quote = L_.get("quote")
+            lead_zh = f"{it[0]}寫道：“{quote}”。請說明這 {L_['n']} 項分別是什麼" if quote else f"{it[0]}提出{L_['n']}種{what_q}。請說明分別是什麼"
+            lead_en = f"{it[1].capitalize()} writes: “{quote}”. Explain what the {L_['n']} are" if quote else f"{it[1].capitalize()} sets out {L_['n']} {L_['what']}. Explain what each is"
+            add(f"{lead_zh}、各自的判斷依據或內涵，並舉一個研究上的例子。", f"{lead_en}, the basis of each, and give a research example.",
+                "\n".join(f"{i + 1}. 第{i + 1}項：內容與判斷依據" for i in range(L_["n"])) + f"\n{L_['n'] + 1}. 研究上的例子\n{L_['n'] + 2}. 小結",
+                "\n".join(f"{i + 1}. Item {i + 1}: what and why" for i in range(L_["n"])) + f"\n{L_['n'] + 1}. Research example\n{L_['n'] + 2}. Summary",
+                "medium", f"{L_['n']} {L_['what']}", "explain")
+            continue
+        eg_zh = f"（例如 {'、'.join(n.title() for n in names)}）" if names else ""
+        eg_en = f" (e.g. {', '.join(n.title() for n in names)})" if names else ""
+        what_zh = what_q
+        add(f"{it[0]}提到{L_['n']}{'種' if L_['zh'] else ' 項 '}{what_zh}{eg_zh}。請逐一說明其核心主張與做法，並比較它們最關鍵的差異與各自適用的研究問題。",
+            f"{it[1].capitalize()} discusses {L_['n']} {L_['what']}{eg_en}. Explain each, then compare their key differences and the research questions each suits.",
+            "\n".join(f"{i + 1}. 第{i + 1}項{('：' + names[i].title()) if i < len(names) else ''}的核心主張與做法" for i in range(L_["n"])) + f"\n{L_['n'] + 1}. 關鍵差異（比較表）\n{L_['n'] + 2}. 各自適用的研究問題\n{L_['n'] + 3}. 結論",
+            "\n".join(f"{i + 1}. Item {i + 1}{(': ' + names[i].title()) if i < len(names) else ''}: core idea and practice" for i in range(L_["n"])) + f"\n{L_['n'] + 1}. Key differences\n{L_['n'] + 2}. Fitting research questions\n{L_['n'] + 3}. Conclusion",
+            "hard" if L_["n"] >= 3 else "medium", f"{L_['n']} {L_['what']}", "compare" if L_["n"] >= 2 else "explain")
+    if f["bilingual"]:
+        picks = f["bilingual"][:3]
+        names_ = "、".join(label(a, b) for a, b in picks) if zh else ", ".join(label(a, b) for a, b in picks)
+        add(f"請定義{names_}，說明它們在{it[0]}論點中扮演的角色與彼此的關係，並各舉一個研究上的例子。",
+            f"Define {names_}; explain the role each plays in the argument, how they relate, and give a research example of each.",
+            "\n".join(f"{i + 1}. {label(a, b)}：定義與例子" for i, (a, b) in enumerate(picks)) + f"\n{len(picks) + 1}. 三者的關係\n{len(picks) + 2}. 在{it[0]}論點中的角色",
+            "\n".join(f"{i + 1}. {label(a, b)}: definition and example" for i, (a, b) in enumerate(picks)) + f"\n{len(picks) + 1}. How they relate\n{len(picks) + 2}. Role in the argument",
+            "easy", "key terms", "explain")
     for h in f["hypotheses"][:3]:
         verb = {"moderates": ("調節", "moderates"), "mediates": ("中介", "mediates")}.get(h["kind"], ("影響", "affects"))
         add(f"該文主張「{h['source']}」{verb[0]}「{h['target']}」{('（' + h['label'] + '）') if h['label'] else ''}。請說明其理論推導，並提出至少兩個替代解釋與可檢驗的方法。",
             f"The paper argues that {h['source']} {verb[1]} {h['target']}. Explain the theoretical reasoning and offer at least two alternative explanations and how to test them.",
             f"1. 定義 {h['source']} 與 {h['target']}\n2. 作者的理論機制\n3. 替代解釋一：反向因果或共同原因\n4. 替代解釋二：測量或樣本造成\n5. 如何以設計排除（分時點、實驗、控制變數）",
             "1. Define both constructs\n2. The authors' mechanism\n3. Alternative 1: reverse causality or a common cause\n4. Alternative 2: measurement or sample\n5. Designs that rule them out",
-            "hard", h["label"] or "hypothesis")
-    if f["methods"]:
-        m_zh, m_en = "、".join(m[0] for m in f["methods"]), ", ".join(m[1] for m in f["methods"])
-        add(f"該文採用{m_zh}。請評論這樣的研究設計能否回答其研究問題，並說明主要限制與改善方式。", f"The paper uses {m_en}. Evaluate whether this design can answer its research question; discuss limits and improvements.",
-            "1. 研究問題的性質（描述、改變、因果）\n2. 設計與問題是否契合（方法契合）\n3. 因果推論三要件是否滿足\n4. 測量：共同方法變異、效度\n5. 樣本與外部效度\n6. 具體改善設計",
-            "1. Nature of the question\n2. Methodological fit\n3. Conditions for causal inference\n4. Measurement: CMV, validity\n5. Sample and external validity\n6. Concrete improvements", "medium", m_zh if zh else m_en)
-    if f["terms"]:
+            "hard", h["label"] or "hypothesis", "apply")
+
+    # ---- by kind of document
+    if kind == "review":
+        add(f"{name}回顧了哪些研究？請說明作者發現的常見做法與問題，以及提出的主要建議，並評論這些建議是否可行。",
+            f"What did {name} review? Explain the common practices and problems the authors found, their main recommendations, and whether those are workable.",
+            "1. 回顧範圍：期刊、年份、篇數與篩選方式\n2. 常見做法\n3. 主要問題與其後果\n4. 作者的建議（逐項）\n5. 建議的可行性與限制\n6. 對自己研究的提醒",
+            "1. Scope of the review\n2. Common practices\n3. Main problems and consequences\n4. Recommendations\n5. Feasibility and limits\n6. Lessons for my study", "medium", "review", "explain")
+        add(f"如果你的研究要遵循{name}的建議，你會具體怎麼做？請以你的研究設計逐步說明，並指出最難做到的一項。",
+            f"If your study followed {name}'s recommendations, what would you do? Walk through your design and name the hardest one to meet.",
+            "1. 我的研究設計概要\n2. 逐項對照建議：我會怎麼做\n3. 最難做到的建議與原因\n4. 替代或補救做法\n5. 結論", "1. My design\n2. Each recommendation applied\n3. The hardest one and why\n4. Workarounds\n5. Conclusion",
+            "hard", "apply", "apply")
+    elif kind == "notes" and re.search(r"文章作者|作者[:：]|Journal|Academy of|Review|\((?:19|20)\d{2}\)|(?:19|20)\d{2}\)", text[:1500]):
+        add(f"請說明{name}的主要論點：它回應既有研究的什麼問題、提出什麼觀點或框架，以及對研究設計的啟示。",
+            f"Explain the main argument of {name}: the problem in prior work it answers, the idea or framework it offers, and what it means for research design.",
+            "1. 既有研究的問題\n2. 核心論點或框架\n3. 框架的要素與關係\n4. 對研究設計的啟示\n5. 可能的限制", "1. Problem in prior work\n2. Core argument or framework\n3. Elements and relations\n4. Implications for design\n5. Limits",
+            "medium", "main argument", "explain")
+    elif kind == "conceptual":
+        add(f"請說明{name}提出的主要論點或框架：包含哪些要素、要素之間如何連結，以及它想解決既有文獻的什麼問題。",
+            f"Explain the main argument or framework of {name}: its elements, how they connect, and the problem in prior work it addresses.",
+            "1. 既有文獻的問題\n2. 框架的要素\n3. 要素之間的關係\n4. 框架的邊界條件\n5. 對研究設計的意涵", "1. Problem in prior work\n2. Elements\n3. Relations\n4. Boundary conditions\n5. Implications for design",
+            "medium", "framework", "explain")
+    elif kind == "empirical":
+        add(f"請以 5C 架構說明{name}一文：既有共識、研究缺口、為何重要、作者如何解決，以及主要貢獻。", f"Using the 5C structure, explain {name}: common ground, gap, why it matters, course of action and contribution.",
+            "1. Common ground：文獻已知什麼\n2. Complication：缺口、問題或謎題\n3. Concern：為什麼重要\n4. Course of action：研究設計與資料\n5. Contribution：理論與實務貢獻",
+            "1. Common ground\n2. Complication: the gap\n3. Concern: why it matters\n4. Course of action: design and data\n5. Contribution", "easy", "5C", "explain")
+        if f["methods"]:
+            m_zh, m_en = "、".join(m[0] for m in f["methods"]), ", ".join(m[1] for m in f["methods"])
+            add(f"該文採用{m_zh}。請評論這樣的研究設計能否回答其研究問題，並說明主要限制與改善方式。", f"The paper uses {m_en}. Evaluate whether this design can answer its research question; discuss limits and improvements.",
+                "1. 研究問題的性質（描述、改變、因果）\n2. 設計與問題是否契合（方法契合）\n3. 因果推論三要件是否滿足\n4. 測量：共同方法變異、效度\n5. 樣本與外部效度\n6. 具體改善設計",
+                "1. Nature of the question\n2. Methodological fit\n3. Conditions for causal inference\n4. Measurement: CMV, validity\n5. Sample and external validity\n6. Concrete improvements", "medium", m_zh if zh else m_en, "critique")
+        add(f"假設你是{name}的審稿人，請提出三項最重要的批評與具體修改建議。", f"As a reviewer of {name}, give the three most important criticisms with concrete suggestions.",
+            "1. 理論：貢獻是否清楚、論證是否充分\n2. 方法：設計、測量、分析\n3. 結果詮釋與限制\n每點：問題 → 為何重要 → 建議", "1. Theory\n2. Method\n3. Interpretation and limits\nFor each: issue → why it matters → suggestion", "hard", "review", "critique")
+    if not f["bilingual"] and f["terms"] and len(out) < 5:
         terms = "、".join(f["terms"][:3]) if zh else ", ".join(f["terms"][:3])
-        add(f"請定義該文的核心概念（{terms}），說明它們之間的關係，並比較與相近概念的差異。", f"Define the paper's core concepts ({terms}), explain how they relate, and distinguish them from neighbouring concepts.",
-            "1. 逐一定義\n2. 概念間的關係\n3. 與相近概念的區辨（jingle／jangle）\n4. 常用測量方式\n5. 小結", "1. Definitions\n2. Relations\n3. Distinction from similar concepts\n4. Common measures\n5. Summary", "easy", terms)
-    add(f"假設你是{name}的審稿人，請提出三項最重要的批評與具體修改建議。", f"As a reviewer of {name}, give the three most important criticisms with concrete suggestions.",
-        "1. 理論：貢獻是否清楚、論證是否充分\n2. 方法：設計、測量、分析\n3. 結果詮釋與限制\n每點：問題 → 為何重要 → 建議", "1. Theory\n2. Method\n3. Interpretation and limits\nFor each: issue → why it matters → suggestion", "hard", "review")
-    add("請說明該文的發現如何延伸到你自己的研究題目：可以借用什麼、需要修正什麼？", "Explain how this paper's findings extend to your own topic: what can you borrow and what must change?",
-        "1. 該文的核心發現\n2. 與我的題目的連結\n3. 可借用的理論或測量\n4. 情境差異與需要的修正\n5. 我的研究能補上的缺口", "1. Core finding\n2. Link to my topic\n3. What to borrow\n4. Context differences\n5. The gap my study fills", "medium", "my topic")
-    return {"questions": out, "facts": f, "method": "rules"}
+        add(f"請定義{it[0]}的核心概念（{terms}），說明它們之間的關係，並比較與相近概念的差異。", f"Define the core concepts ({terms}), explain how they relate, and distinguish them from neighbouring concepts.",
+            "1. 逐一定義\n2. 概念間的關係\n3. 與相近概念的區辨（jingle／jangle）\n4. 常用測量方式\n5. 小結", "1. Definitions\n2. Relations\n3. Distinction from similar concepts\n4. Common measures\n5. Summary", "easy", terms, "explain")
+    add(f"請說明{it[0]}的內容如何應用到你自己的研究題目：可以借用什麼、需要修正什麼？", f"Explain how {it[1]} applies to your own topic: what can you borrow and what must change?",
+        "1. 核心內容\n2. 與我的題目的連結\n3. 可借用的理論、方法或測量\n4. 情境差異與需要的修正\n5. 我的研究能補上的缺口", "1. Core content\n2. Link to my topic\n3. What to borrow\n4. Context differences\n5. The gap my study fills", "medium", "my topic", "apply")
+    out.sort(key=lambda q: q["reason"] != "5C")  # an empirical paper opens with its 5C story
+    for q in out:
+        q["rubric"] = rubric_text(q["qtype"], lang)
+    return {"questions": out[:8], "facts": f, "method": "rules"}
 
 
 def from_paper_prompt(text: str, filename: str, lang: str) -> tuple[str, str]:
