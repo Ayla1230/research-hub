@@ -13,7 +13,7 @@ DEFAULT_DATA = os.environ.get("RESEARCH_HUB_HOME") or str(Path.home() / "Researc
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="research_hub", description="Research Hub — research progress dashboard")
+    parser = argparse.ArgumentParser(prog="research_hub", description="HELPHD — research progress dashboard")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="cmd")
 
@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         from .server import serve as run
         from .store import Store
         if args.host not in ("127.0.0.1", "localhost", "::1"):
-            print("WARNING: Research Hub has no login. Only bind to a non-loopback address behind an authenticating proxy.",
+            print("WARNING: HELPHD has no login. Only bind to a non-loopback address behind an authenticating proxy.",
                   file=sys.stderr)
         if args.exit_with_stdin:
             import threading
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             run(store, args.host, args.port, open_browser=not args.no_browser, watch=not args.no_watch)
         except OSError as e:
-            print(f"Could not start on port {args.port}: {e}\nResearch Hub may already be running - open http://127.0.0.1:{args.port}/ "
+            print(f"Could not start on port {args.port}: {e}\nHELPHD may already be running - open http://127.0.0.1:{args.port}/ "
                   f"or start with --port {args.port + 1}", file=sys.stderr)
             return 1
         return 0

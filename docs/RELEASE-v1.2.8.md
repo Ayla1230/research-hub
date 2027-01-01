@@ -1,17 +1,21 @@
-# Research Hub v1.2.8
+# HELPHD v1.2.8
 
 **桌面版**：下載安裝檔就能用，不需要安裝 Python，也不會出現黑色命令視窗。本版也包含 v1.2.7 的申論題型、評分標準、模擬試卷、45 題範例題庫與新圖標。
 
 ## 下載
 | 系統 | 檔案 |
 |---|---|
-| Windows | `Research-Hub-Setup-1.2.8.exe`：雙擊安裝，可選安裝位置，會建立桌面與開始選單捷徑 |
-| macOS（Apple 晶片） | `Research-Hub-1.2.8-arm64.dmg` |
-| Linux | `Research-Hub-1.2.8-x86_64.AppImage` |
+| Windows | `HELPHD-Setup-1.2.8.exe`：雙擊安裝，可選安裝位置，會建立桌面與開始選單捷徑 |
+| macOS（Apple 晶片） | `HELPHD-1.2.8-arm64.dmg` |
+| Linux | `HELPHD-1.2.8-x86_64.AppImage` |
 
 安裝檔會在發佈後約 10–20 分鐘自動出現在本頁下方（Assets）。
 
 從 `start.cmd` 版本改用桌面版：資料位置相同（`~/ResearchHub`），原本的資料會直接沿用。兩者請不要同時開啟。
+
+## 新名稱、浮水印
+- 軟體改名為 **HELPHD**（視窗標題、選單、安裝檔名與捷徑）。資料夾仍是 `~/ResearchHub`，原本的資料直接沿用。
+- 每一頁很淡地輪流顯示「Ayla1230」與「8964」。要在「設定 → 浮水印」關掉得先過三關：抓住會逃跑的按鈕、倒著打一句保證、等一條會反悔的進度條並回答一題。
 
 ## 修正
 - Windows 上沒有安裝 Office 時，下載的 Word、PowerPoint 檔案類型判斷錯誤。

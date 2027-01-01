@@ -1,4 +1,4 @@
-# Research Hub · 研究進度中樞
+# HELPHD · 研究進度中樞
 
 <p align="center"><b>A local thesis-progress manager.</b><br>
 One line of nodes from topic to publication; research questions, variables, papers, databases, local folders, MCP agents and Python analysis code in one place.</p>
@@ -11,15 +11,19 @@ Get the installer from [Releases](https://github.com/Ayla1230/research-hub/relea
 
 | System | File |
 |---|---|
-| Windows | `Research-Hub-Setup-<version>.exe`: double-click to install; choose the folder; desktop and Start menu shortcuts |
-| macOS (Apple silicon) | `Research-Hub-<version>-arm64.dmg` |
-| Linux | `Research-Hub-<version>-x86_64.AppImage`: make it executable, then double-click |
+| Windows | `HELPHD-Setup-<version>.exe`: double-click to install; choose the folder; desktop and Start menu shortcuts |
+| macOS (Apple silicon) | `HELPHD-<version>-arm64.dmg` |
+| Linux | `HELPHD-<version>-x86_64.AppImage`: make it executable, then double-click |
 
 The desktop app runs in its own window: no browser, no console window; closing the window quits it. Data lives in the same place as with `start.cmd` (`~/ResearchHub`), so existing data carries over.
 
 > The installers are not code-signed. On Windows, if SmartScreen says "Windows protected your PC", click "More info" → "Run anyway"; on macOS, right-click the app → "Open" the first time.
 
 **How installers are made**: publishing a release on GitHub (tag such as `v1.2.8`) runs GitHub Actions (`.github/workflows/release.yml`), which builds on Windows, macOS and Linux and attaches each installer to that release, in about 10–20 minutes. To build yourself: `python -m pip install pyinstaller && npm install && npm run dist`; output goes to `dist/electron/`.
+
+## Watermark
+
+Every page carries a faint, alternating "Ayla1230" and "8964". It does not block clicks or typing and it prints. Switching it off (Settings → Watermark) takes three tests: a button that runs away, a promise typed backwards (no pasting), and a progress bar that changes its mind at 99% before one last question. Switching it back on takes none. The tests are a joke, not protection: anyone who forks the code can remove them.
 
 ## Quick start (from source)
 
@@ -151,7 +155,7 @@ The deck is built in the browser with the bundled PptxGenJS (MIT), offline; only
 
 ## Agents and MCP
 
-Research Hub ships an MCP server (stdio, standard library). Get a ready-made command, including the agent token, from **Integration hub → MCP tools & agents → Show command**. For Claude Code:
+HELPHD ships an MCP server (stdio, standard library). Get a ready-made command, including the agent token, from **Integration hub → MCP tools & agents → Show command**. For Claude Code:
 
 ```bash
 claude mcp add research-hub -- python -m research_hub mcp --url http://127.0.0.1:8770 --token <agent token>

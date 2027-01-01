@@ -37,7 +37,7 @@ def main() -> None:
             if not url:
                 raise RuntimeError("service did not start:\n" + log.read_text(encoding="utf-8", errors="replace"))
             page = urllib.request.urlopen(url + "zh/", timeout=20).read().decode("utf-8")
-            assert "Research Hub" in page and "/static/js/app.js" in page, page[:500]
+            assert "HELPHD" in page and "/static/js/app.js" in page, page[:500]
             token = re.search(r'name="hub-token" content="([^"]+)"', page).group(1)
             assert urllib.request.urlopen(url + "static/js/mock.js", timeout=20).status == 200
             req = urllib.request.Request(url + "api/state", headers={"X-Hub-Token": token})
