@@ -116,7 +116,7 @@ OUTLINE_TEMPLATE_EN = ("1. Opening: restate the question and define key terms ({
 def seed_ops(existing: list[dict]) -> list[dict]:
     have = {q["text"].strip() for q in existing}
     return [{"op": "create", "entity": "question", "data": {"folder": folder, "kind": "predicted", "difficulty": level, "text": text,
-                                                            "outline": outline, "source": "Research Hub 範例題庫", "minutes": 30,
+                                                            "outline": outline, "source": "HELPHD 範例題庫", "minutes": 30,
                                                             "qtype": qtype_of(text), "rubric": rubric_text(qtype_of(text))}}
             for folder, level, text, outline in SEED if text not in have]
 

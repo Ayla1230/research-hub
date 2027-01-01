@@ -1,4 +1,4 @@
-/* Research Hub desktop: starts the bundled Python service on a free port and shows it in a window.
+/* HELPHD desktop: starts the bundled Python service on a free port and shows it in a window.
    Data stays in the same folder as the start.cmd version (~/ResearchHub, or RESEARCH_HUB_HOME). */
 const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
 const { execFileSync, spawn } = require("child_process");
@@ -17,8 +17,8 @@ const L = (a, b) => (zh() ? a : b);
 function backendCommand() {
   const args = ["serve", "--port", "0", "--no-browser", "--exit-with-stdin", "--lang", zh() ? "zh" : "en"];
   if (app.isPackaged) {
-    const exe = path.join(process.resourcesPath, "backend", process.platform === "win32" ? "research-hub-backend.exe" : "research-hub-backend");
-    if (!fs.existsSync(exe)) throw new Error(L("找不到內建的 Research Hub 服務：", "Bundled Research Hub service not found: ") + exe);
+    const exe = path.join(process.resourcesPath, "backend", "research-hub-backend", process.platform === "win32" ? "research-hub-backend.exe" : "research-hub-backend");
+    if (!fs.existsSync(exe)) throw new Error(L("找不到內建的 HELPHD 服務：", "Bundled HELPHD service not found: ") + exe);
     return { command: exe, args, cwd: os.homedir() };
   }
   const root = path.resolve(__dirname, "..");
@@ -33,8 +33,8 @@ function startBackend() {
     let output = "";
     let settled = false;
     const done = (fn, value) => { if (!settled) { settled = true; clearTimeout(timer); fn(value); } };
-    // a one-file build unpacks itself and may be scanned by antivirus on first start
-    const timer = setTimeout(() => { done(reject, new Error(L("Research Hub 服務啟動逾時。\n\n", "Research Hub timed out while starting.\n\n") + output.slice(-800))); stopBackend(); }, 120000);
+    // the first start after installing can be slow while antivirus scans the new files
+    const timer = setTimeout(() => { done(reject, new Error(L("HELPHD 服務啟動逾時。\n\n", "HELPHD timed out while starting.\n\n") + output.slice(-800))); stopBackend(); }, 120000);
     backend = spawn(launch.command, launch.args, {
       // stdin stays open as a lifeline: the service quits when this app goes away, even after a crash
       cwd: launch.cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
@@ -50,9 +50,9 @@ function startBackend() {
     backend.once("error", (e) => done(reject, e));
     backend.once("exit", (code) => {
       backend = undefined;
-      if (!settled) done(reject, new Error(L(`Research Hub 服務結束（代碼 ${code}）。\n\n`, `Research Hub stopped (code ${code}).\n\n`) + output.slice(-800)));
+      if (!settled) done(reject, new Error(L(`HELPHD 服務結束（代碼 ${code}）。\n\n`, `HELPHD stopped (code ${code}).\n\n`) + output.slice(-800)));
       else if (!quitting) {
-        dialog.showErrorBox("Research Hub", L("背景服務意外結束，請重新開啟 Research Hub。\n\n", "The background service stopped. Please reopen Research Hub.\n\n") + output.slice(-800));
+        dialog.showErrorBox("HELPHD", L("背景服務意外結束，請重新開啟 HELPHD。\n\n", "The background service stopped. Please reopen HELPHD.\n\n") + output.slice(-800));
         app.quit();
       }
     });
@@ -65,7 +65,7 @@ function stopBackend() {
   backend = undefined;
   try { child.stdin.end(); } catch (_) { /* already closed */ }
   try {
-    // a one-file Windows build runs as two processes; stop the whole tree
+    // stop the whole process tree, in case the service started helpers
     if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
     else child.kill();
   } catch (_) { /* already gone */ }
@@ -78,7 +78,7 @@ function sameOrigin(target) {
 async function createWindow() {
   const state = windowState.options();
   mainWindow = new BrowserWindow({
-    ...state.opts, minWidth: 900, minHeight: 600, show: false, title: "Research Hub", backgroundColor: "#ffffff",
+    ...state.opts, minWidth: 900, minHeight: 600, show: false, title: "HELPHD", backgroundColor: "#ffffff",
     icon: path.join(__dirname, "assets", "icon.png"),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
@@ -120,7 +120,7 @@ if (!app.requestSingleInstanceLock()) {
       await startBackend();
       await createWindow();
     } catch (e) {
-      dialog.showErrorBox(L("Research Hub 無法啟動", "Research Hub could not start"), String(e && e.message || e));
+      dialog.showErrorBox(L("HELPHD 無法啟動", "HELPHD could not start"), String(e && e.message || e));
       quitting = true;
       stopBackend();
       app.quit();

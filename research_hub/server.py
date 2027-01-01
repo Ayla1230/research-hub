@@ -360,10 +360,10 @@ def make_handler(app: App):
             html = html.replace("{{TOKEN}}", app.token).replace("{{LANG}}", "en" if lang == "en" else "zh")
             html = html.replace("{{HTML_LANG}}", "en" if lang == "en" else "zh-Hant-TW").replace("{{VERSION}}", __version__)
             en = lang == "en"
-            for key, zh_text, en_text in (("TITLE", "研究進度中樞 · Research Hub", "Research Hub · 研究進度中樞"),
+            for key, zh_text, en_text in (("TITLE", "HELPHD · 研究進度中樞", "HELPHD · research progress"),
                                           ("SKIP", "跳到主要內容", "Skip to content"),
                                           ("PIPELINE", "研究流程", "Research pipeline"),
-                                          ("NOSCRIPT", "此頁面需要啟用 JavaScript。", "Research Hub needs JavaScript.")):
+                                          ("NOSCRIPT", "此頁面需要啟用 JavaScript。", "HELPHD needs JavaScript.")):
                 html = html.replace("{{" + key + "}}", en_text if en else zh_text)
             self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", {
                 "Cache-Control": "no-store",
@@ -1143,7 +1143,7 @@ def serve(store: Store, host: str = "127.0.0.1", port: int = 8770, *, open_brows
             stream.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
-    print(f"Research Hub {__version__} · data: {store.root}")
+    print(f"HELPHD {__version__} · data: {store.root}")
     print(f"Dashboard: {url}   (中文 {url}zh/ · English {url}en/)", flush=True)
     if open_browser:
         import webbrowser

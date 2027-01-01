@@ -100,6 +100,7 @@ DEFAULT_SETTINGS = {
     "watch_folders": True,
     "openalex_mailto": "",
     "agent_token": "",
+    "watermark": True,               # faint "Ayla1230 / 8964" over every page; switching it off takes three pranks
     # --- progress tracking
     "project_deadline": "",          # final completion goal for the whole thesis (YYYY-MM-DD)
     "project_goal": "",              # what "finished" means, in the user's words

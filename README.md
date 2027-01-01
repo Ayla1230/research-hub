@@ -1,4 +1,4 @@
-# Research Hub · 研究進度中樞
+# HELPHD · 研究進度中樞
 
 <p align="center"><b>本機執行的論文進度管理系統。</b><br>
 從研究主題到口試發表，一條節點流程管理整個研究；研究問題、變數、文獻、資料庫、本機資料夾、MCP 智能體與 Python 分析程式集中在同一個平台。</p>
@@ -11,15 +11,25 @@
 
 | 系統 | 檔案 |
 |---|---|
-| Windows | `Research-Hub-Setup-版本.exe`：雙擊安裝，可選安裝位置，會建立桌面與開始選單捷徑 |
-| macOS（Apple 晶片） | `Research-Hub-版本-arm64.dmg` |
-| Linux | `Research-Hub-版本-x86_64.AppImage`：加上執行權限後雙擊 |
+| Windows | `HELPHD-Setup-版本.exe`：雙擊安裝，可選安裝位置，會建立桌面與開始選單捷徑 |
+| macOS（Apple 晶片） | `HELPHD-版本-arm64.dmg` |
+| Linux | `HELPHD-版本-x86_64.AppImage`：加上執行權限後雙擊 |
 
 桌面版開啟後是獨立視窗，不需要瀏覽器，也沒有黑色命令視窗；關閉視窗即結束。資料和 `start.cmd` 版本存在同一個地方（`~/ResearchHub`），所以原本的資料會直接沿用。
 
 > 安裝檔沒有數位簽章。Windows 出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」；macOS 第一次請在應用程式上按右鍵 →「打開」。
 
 **怎麼產生安裝檔**：在 GitHub 發佈新版本（tag 例如 `v1.2.8`）時，GitHub Actions（`.github/workflows/release.yml`）會在 Windows、macOS、Linux 上各自打包，完成後自動附加到該版本的 Releases 頁面，約需 10–20 分鐘。自己打包：`python -m pip install pyinstaller && npm install && npm run dist`，產生的檔案在 `dist/electron/`。
+
+## 浮水印
+
+每一頁都會很淡地輪流顯示「Ayla1230」與「8964」，不影響點選與輸入，列印時也會出現。要在「設定 → 浮水印」關掉，得先過三關：
+
+1. **抓住按鈕**：「我要關掉浮水印」按鈕會一直逃跑。
+2. **倒著打一句保證**：把「我保證不會說這是我做的」倒過來打，不能貼上。
+3. **正在移除浮水印**：進度條跑到 99% 會反悔重來，最後還要回答一題。
+
+重新開啟不用過關。這三關只是玩笑，不是保護；真正的約束是 [LICENSE](LICENSE)。
 
 ## 快速開始（從原始碼執行）
 
@@ -198,7 +208,7 @@ start.cmd             # Windows
 
 ## 智能體與 MCP
 
-Research Hub 內建 MCP 伺服器（stdio，標準函式庫實作）。在「整合中心 → MCP 工具與智能體 → 顯示指令」取得含金鑰的設定，例如 Claude Code：
+HELPHD 內建 MCP 伺服器（stdio，標準函式庫實作）。在「整合中心 → MCP 工具與智能體 → 顯示指令」取得含金鑰的設定，例如 Claude Code：
 
 ```bash
 claude mcp add research-hub -- python -m research_hub mcp --url http://127.0.0.1:8770 --token <agent token>
@@ -261,3 +271,7 @@ tests/test_hub.py   單元與整合測試
 ```bash
 python -m unittest discover tests
 ```
+
+## 授權
+
+[HELPHD 署名授權條款](LICENSE)：可免費為個人、學習或研究用途使用、fork 與修改，但所有副本與修改版都必須保留 LICENSE、「HELPHD」名稱與「by Ayla1230」署名，以及預設開啟的浮水印；不得宣稱是自己的作品；販售或納入付費服務須經書面同意。第三方元件依各自授權（見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。

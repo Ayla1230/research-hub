@@ -31,7 +31,7 @@
     const s = H.state, otherLang = H.lang === "en" ? "zh" : "en";
     const counts = { core: s.papers.length, exam: s.questions.length };
     const panel = el("aside.sidenav-panel", { role: "dialog", "aria-modal": "true", "aria-label": t("sections") },
-      el("div.sidenav-head", null, el("img.mark", { src: "/favicon.svg", alt: "", width: 28, height: 28 }), el("span.brand-name", null, "Research Hub"),
+      el("div.sidenav-head", null, el("img.mark", { src: "/favicon.svg", alt: "", width: 28, height: 28 }), el("span.brand-name", null, "HELPHD"),
         H.btn(t("close"), { icon: "x", iconOnly: true, variant: "ghost", class: "push", onclick: closeMenu })),
       el("nav.sidenav-list", { "aria-label": t("sections") }, SECTIONS.map(([id, label, icon]) =>
         el("button.sidenav-item" + (H.ui.section === id ? ".on" : ""), { type: "button", "aria-current": H.ui.section === id ? "page" : null, onclick: () => H.goSection(id) },
@@ -88,7 +88,7 @@
     H.put(root, el("div.topbar-in", null,
       el("button.btn.ghost.icon-only.menu-btn", { type: "button", id: "menu-btn", "aria-label": t("sections"), title: t("sections"), "aria-haspopup": "dialog", onclick: openMenu }, H.icon("menu", 20)),
       el("a.brand", { href: "/" + H.lang + "/", "aria-label": t("app"), onclick: (e) => { e.preventDefault(); H.goSection("home"); } },
-        el("img.mark", { src: "/favicon.svg", alt: "", width: 28, height: 28 }), el("span.brand-name.hide-sm", null, "Research Hub")),
+        el("img.mark", { src: "/favicon.svg", alt: "", width: 28, height: 28 }), el("span.brand-name.hide-sm", null, "HELPHD")),
       el("span.crumb", null, t(current[1])),
       el("div.top-actions", null,
         el("span.live", { id: "live", title: t("live") }, el("i"), el("span", null, t("live"))),
@@ -153,7 +153,7 @@
 
   function foot() {
     document.getElementById("foot").replaceChildren(el("div.foot-in", null,
-      el("span.mono", null, "Research Hub v" + document.querySelector('meta[name="hub-version"]').content),
+      el("span.mono", null, "HELPHD v" + document.querySelector('meta[name="hub-version"]').content + " · by Ayla1230"),
       el("span", null, "OpenAlex · Wiley · Semantic Scholar · MCP"),
       el("a", { href: "/static/diagrams/index.html", target: "_blank", rel: "noopener" }, H.lang === "en" ? "System map" : "系統架構圖")));
   }
@@ -196,6 +196,7 @@
     deferred = false;
     const y = window.scrollY;
     topbar(); hero(); H.render.pipeline(); H.render.core(); H.render.exam(); H.render.hub(); H.render.activity();
+    if (H.applyWatermark) H.applyWatermark();
     window.scrollTo(0, y);
   });
   document.addEventListener("focusout", () => setTimeout(() => { if (deferred && !editing()) H.renderAll(); }, 0));

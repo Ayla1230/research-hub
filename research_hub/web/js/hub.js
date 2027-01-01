@@ -450,9 +450,19 @@
         H.field(t("s_code_dir"), f.code_dir), H.field(t("s_timeout"), f.code_timeout),
         el("div.span2", null, toggle(f.allow_code_run, t("s_allow_run"))),
         el("div.span2", null, H.field(t("s_mailto"), f.openalex_mailto))),
+      el("h3.mini", null, H.lang === "en" ? "Watermark" : "浮水印"),
+      el("div.wm-set", null,
+        el("span", null, s.watermark !== false ? (H.lang === "en" ? "On: a faint “Ayla1230 / 8964” over every page." : "開啟中：每頁淡淡地輪流顯示「Ayla1230」與「8964」。")
+          : (H.lang === "en" ? "Off." : "已關閉。")),
+        H.btn(s.watermark !== false ? (H.lang === "en" ? "Turn off (3 tests)" : "關閉（要先過三關）") : (H.lang === "en" ? "Turn back on" : "重新開啟"), { small: true, variant: "outline", onclick: async () => {
+          const turnOff = s.watermark !== false;
+          if (turnOff && !(await H.prankGate())) return;
+          try { await H.api("/api/settings", { body: { watermark: !turnOff } }); await H.refresh(true); H.applyWatermark(); H.toast(t("saved"), "ok"); }
+          catch (e) { H.toast(e.message, "error"); }
+        } })),
       el("h3.mini", null, t("s_data")),
       el("div.toolbar", null,
-        H.btn(t("export_json"), { icon: "download", variant: "outline", small: true, onclick: () => download("/api/export/json", "research-hub-backup.json") }),
+        H.btn(t("export_json"), { icon: "download", variant: "outline", small: true, onclick: () => download("/api/export/json", "helphd-backup.json") }),
         H.btn(t("export_bib"), { icon: "download", variant: "outline", small: true, onclick: () => H.exportBib() })));
     const save = async () => {
       const patch = {};

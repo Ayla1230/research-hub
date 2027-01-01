@@ -1036,3 +1036,23 @@ body[data-section]:not([data-section="home"]) .band { padding-top: 32px; }
 .mk-res[open] { padding-bottom: 12px; }
 @media (max-width: 900px) { .mk-form { grid-template-columns: 1fr 1fr; } }
 .mk-warn:empty { display: none; } .mk-warn { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+
+/* ---------- watermark and the three pranks ---------- */
+.wm { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; background-repeat: repeat; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.wm-set { display: flex; align-items: center; gap: 12px; justify-content: space-between; font-size: 13.5px; color: var(--ink-2); }
+.pk { display: grid; gap: 12px; min-height: 300px; }
+.pk-dots { display: flex; gap: 6px; }
+.pk-dots i { width: 28px; height: 4px; border-radius: 2px; background: var(--line); }
+.pk-dots i.on { background: var(--accent); } .pk-dots i.done { background: var(--ok); }
+.pk-title { display: flex; gap: 10px; align-items: baseline; margin: 0; font-size: 17px; }
+.pk-title .mono { font-size: 12px; color: var(--muted); }
+.pk-arena { position: relative; height: 190px; border: 1px dashed var(--line); border-radius: 12px; overflow: hidden; }
+.pk-run { position: absolute; left: calc(50% - 80px); top: 75px; transition: left .12s ease, top .12s ease; }
+.pk-run.tired { transform: rotate(-4deg); }
+.pk-quote { font-size: 18px; margin: 4px 0; }
+.pk-row { display: flex; gap: 8px; align-items: center; }
+.pk-row .inp { max-width: 160px; }
+.pk-bar { height: 10px; border-radius: 5px; background: var(--bg-sunk); overflow: hidden; }
+.pk-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .08s linear; }
+.pk-status { margin: 0; min-height: 1.4em; color: var(--ink-2); font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) { .pk-run, .pk-bar i { transition: none; } }

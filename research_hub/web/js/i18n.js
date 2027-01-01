@@ -1,7 +1,7 @@
 /* Research Hub — UI strings (Traditional Chinese / English). */
 (function () {
   const S = {
-    app: ["研究進度中樞", "Research Hub"],
+    app: ["HELPHD · 研究進度中樞", "HELPHD"],
     tagline: ["從題目到發表，一條線管理整個研究流程", "One line from topic to publication"],
     pipeline: ["研究流程", "Research pipeline"],
     pipeline_hint: ["點選節點展開該階段的工作區", "Select a node to open that stage's workspace"],

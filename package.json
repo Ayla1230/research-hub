@@ -1,7 +1,7 @@
 {
   "name": "research-hub-desktop",
   "version": "1.2.8",
-  "description": "Research Hub: research progress dashboard",
+  "description": "HELPHD: research progress dashboard",
   "author": {
     "name": "Ayla1230"
   },
@@ -18,14 +18,15 @@
   },
   "build": {
     "appId": "io.github.ayla1230.researchhub",
-    "productName": "Research Hub",
+    "productName": "HELPHD",
     "asar": true,
     "directories": {
       "output": "dist/electron"
     },
     "files": [
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "icon": "electron/assets/icon.png",
     "extraResources": [
@@ -53,10 +54,10 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Research Hub",
+      "shortcutName": "HELPHD",
       "installerIcon": "electron/assets/icon.ico",
       "uninstallerIcon": "electron/assets/icon.ico",
-      "artifactName": "Research-Hub-Setup-${version}.exe",
+      "artifactName": "HELPHD-Setup-${version}.exe",
       "installerLanguages": [
         "zh_TW",
         "en_US"
@@ -66,7 +67,7 @@
     "mac": {
       "icon": "electron/assets/icon.png",
       "category": "public.app-category.education",
-      "artifactName": "Research-Hub-${version}-${arch}.${ext}",
+      "artifactName": "HELPHD-${version}-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",
@@ -79,7 +80,7 @@
     "linux": {
       "icon": "electron/assets/icon.png",
       "category": "Education",
-      "artifactName": "Research-Hub-${version}-${arch}.${ext}",
+      "artifactName": "HELPHD-${version}-${arch}.${ext}",
       "target": [
         {
           "target": "AppImage",
@@ -88,6 +89,11 @@
           ]
         }
       ]
-    }
-  }
+    },
+    "electronLanguages": [
+      "zh-TW",
+      "en-US"
+    ]
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

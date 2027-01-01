@@ -83,7 +83,7 @@ class Hub:
                 msg = str(e)
             raise RuntimeError(msg) from None
         except urllib.error.URLError as e:
-            raise RuntimeError(f"Research Hub is not reachable at {self.url} ({e.reason}). Start it with ./start.sh") from None
+            raise RuntimeError(f"HELPHD is not reachable at {self.url} ({e.reason}). Start it with ./start.sh") from None
 
     def state(self):
         return self._req("GET", "/api/agent/state")
@@ -181,7 +181,7 @@ def handle(hub: Hub, msg: dict) -> dict | None:
         asked = (msg.get("params") or {}).get("protocolVersion")
         return ok({"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
                    "capabilities": {"tools": {}}, "serverInfo": {"name": "research-hub", "version": __version__},
-                   "instructions": "Read the research state, then propose changes. Every change waits for the user's approval in the Research Hub inbox."})
+                   "instructions": "Read the research state, then propose changes. Every change waits for the user's approval in the HELPHD inbox."})
     if method == "ping":
         return ok({})
     if method == "tools/list":

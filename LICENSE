@@ -1,0 +1,72 @@
+HELPHD Attribution License
+Copyright (c) 2026-2027 Ayla1230. All rights reserved except as granted below.
+
+The English text below is the license. The Traditional Chinese text after it is a translation for convenience;
+if the two differ, the English text governs.
+
+1. Permission
+   Anyone who obtains a copy of this software and its documentation (the "Software") may, free of charge,
+   use it, copy it, fork it on GitHub, and change it for their own personal, study or research use,
+   subject to the conditions below.
+
+2. Attribution must stay
+   (a) Every copy, fork, modified version and distribution of the Software, in whole or in part, must keep,
+       unchanged and visible:
+       - this LICENSE file;
+       - the name "HELPHD" and the credit "by Ayla1230" wherever the Software shows its name;
+       - the on-screen watermark ("Ayla1230" / "8964") with its default setting switched on.
+   (b) You may not remove, hide, weaken or alter these notices or the watermark, or change the default so that
+       they are off, in any version you give to anyone else. Switching the watermark off for yourself, inside
+       the Software's own settings, is allowed.
+   (c) You may not present the Software, or a version based on it, as your own work, or suggest that Ayla1230
+       endorses your version.
+
+3. Distribution
+   You may share unmodified copies, or modified versions that meet section 2, free of charge. A modified version
+   must say clearly that it was modified, by whom, and link to https://github.com/Ayla1230/research-hub.
+   Selling the Software or a version of it, or including it in a paid product or service, needs written
+   permission from Ayla1230.
+
+4. Third-party parts
+   Components by others (listed in THIRD_PARTY_NOTICES.md) remain under their own licenses. This license does
+   not change those terms.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO EVENT SHALL THE
+   AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+6. Ending
+   If you break these conditions, the permissions in this license end for you automatically.
+
+--------------------------------------------------------------------------------------------------------------
+
+HELPHD 署名授權條款（中文譯本，僅供參考；與英文版不一致時，以英文版為準）
+著作權所有 (c) 2026-2027 Ayla1230。除下列授權外，保留一切權利。
+
+1. 授權
+   取得本軟體及其文件（下稱「本軟體」）的人，可免費為個人、學習或研究用途使用、複製、在 GitHub 上 fork
+   與修改本軟體，但須遵守下列條件。
+
+2. 必須保留署名
+   (a) 本軟體的每一份副本、fork、修改版與散布版本（不論全部或一部分），都必須完整、可見地保留：
+       - 本 LICENSE 檔案；
+       - 軟體顯示名稱之處的「HELPHD」名稱與「by Ayla1230」署名；
+       - 畫面上的浮水印（「Ayla1230」／「8964」），且預設為開啟。
+   (b) 提供給他人的任何版本，都不得移除、隱藏、弱化或修改上述標示或浮水印，也不得把預設改為關閉。
+       自己在本軟體內建的設定中關閉浮水印是允許的。
+   (c) 不得將本軟體或以其為基礎的版本表示為自己的作品，也不得暗示 Ayla1230 認可你的版本。
+
+3. 散布
+   可免費分享未修改的副本，或符合第 2 條的修改版。修改版必須清楚註明已修改、修改者，並附上
+   https://github.com/Ayla1230/research-hub 連結。販售本軟體或其任何版本，或將其納入付費產品或服務，
+   須事先取得 Ayla1230 的書面同意。
+
+4. 第三方元件
+   他人開發的元件（列於 THIRD_PARTY_NOTICES.md）仍適用其各自的授權，本條款不改變其條件。
+
+5. 不提供擔保
+   本軟體依「現狀」提供，不提供任何明示或默示的擔保。作者對因本軟體或其使用所生的任何請求、損害或
+   其他責任，概不負責。
+
+6. 終止
+   違反上述條件者，本條款給予的授權自動終止。
