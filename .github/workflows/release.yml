@@ -1,0 +1,70 @@
+name: Build desktop installers
+
+# Publishing a release (or pushing a tag) named vX.Y.Z builds the installers and attaches them to that release.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-latest
+          - name: macOS
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          npm install --no-audit --no-fund
+      - name: Unit tests
+        run: python -m unittest discover tests
+      - name: Use the tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+      - name: Build and package
+        run: npm run dist
+      - name: Smoke test the bundled service
+        run: python scripts/smoke_backend.py
+      - name: Keep the installers as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-hub-${{ matrix.name }}
+          path: |
+            dist/electron/*.exe
+            dist/electron/*.AppImage
+            dist/electron/*.dmg
+          if-no-files-found: error
+      # each platform attaches its own installer as soon as it is built (macOS runners can queue for a long time)
+      - name: Attach the installer to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(dist/electron/*.exe dist/electron/*.AppImage dist/electron/*.dmg)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "docs/RELEASE-$GITHUB_REF_NAME.md" || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

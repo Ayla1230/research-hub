@@ -1135,7 +1135,7 @@ def serve(store: Store, host: str = "127.0.0.1", port: int = 8770, *, open_brows
         except (AttributeError, ValueError):
             pass
     print(f"Research Hub {__version__} · data: {store.root}")
-    print(f"Dashboard: {url}   (中文 {url}zh/ · English {url}en/)")
+    print(f"Dashboard: {url}   (中文 {url}zh/ · English {url}en/)", flush=True)
     if open_browser:
         import webbrowser
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

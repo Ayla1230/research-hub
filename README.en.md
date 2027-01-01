@@ -5,7 +5,23 @@ One line of nodes from topic to publication; research questions, variables, pape
 
 <p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
 
-## Quick start
+## Download (desktop app, recommended)
+
+Get the installer from [Releases](https://github.com/Ayla1230/research-hub/releases/latest); **no Python needed**:
+
+| System | File |
+|---|---|
+| Windows | `Research-Hub-Setup-<version>.exe`: double-click to install; choose the folder; desktop and Start menu shortcuts |
+| macOS (Apple silicon) | `Research-Hub-<version>-arm64.dmg` |
+| Linux | `Research-Hub-<version>-x86_64.AppImage`: make it executable, then double-click |
+
+The desktop app runs in its own window: no browser, no console window; closing the window quits it. Data lives in the same place as with `start.cmd` (`~/ResearchHub`), so existing data carries over.
+
+> The installers are not code-signed. On Windows, if SmartScreen says "Windows protected your PC", click "More info" → "Run anyway"; on macOS, right-click the app → "Open" the first time.
+
+**How installers are made**: publishing a release on GitHub (tag such as `v1.2.8`) runs GitHub Actions (`.github/workflows/release.yml`), which builds on Windows, macOS and Linux and attaches each installer to that release, in about 10–20 minutes. To build yourself: `python -m pip install pyinstaller && npm install && npm run dist`; output goes to `dist/electron/`.
+
+## Quick start (from source)
 
 Python 3.10+ only — **no packages to install** (standard library only).
 
