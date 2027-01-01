@@ -37,6 +37,13 @@ LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
+# Windows reads these from the registry, where they are missing on a PC without Office
+for _type, _ext in (("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
+                    ("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx"),
+                    ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+                    ("application/pdf", ".pdf"), ("audio/mpeg", ".mp3"), ("audio/wav", ".wav"),
+                    ("application/json", ".json"), ("text/markdown", ".md"), ("application/x-bibtex", ".bib")):
+    mimetypes.add_type(_type, _ext)
 
 
 class App:
@@ -675,8 +682,10 @@ def make_handler(app: App):
                 return self._json(200, {"imported": len(entries), "skipped": skipped})
             if path == "/api/import/files":
                 data = self._payload()
-                wanted = set(data.get("paths") or [])
-                files = [f for f in integ.scan_folders(store.settings().get("reference_folders") or []) if f["path"] in wanted]
+                # compare resolved paths: on Windows the same file can be written with a short (8.3) name or other letter case
+                norm = lambda p: os.path.normcase(str(Path(p).resolve()))  # noqa: E731
+                wanted = {norm(p) for p in (data.get("paths") or []) if isinstance(p, str) and p}
+                files = [f for f in integ.scan_folders(store.settings().get("reference_folders") or []) if norm(f["path"]) in wanted]
                 if not files:
                     raise ValidationError("no matching files in the configured folders")
                 entries, skipped = integ.dedupe([o["data"] for o in integ.ops_for_files(files)], store.snapshot()["papers"])
