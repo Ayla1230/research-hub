@@ -6,8 +6,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - claude/exciting-pascal-if2zbk  # temporary: test build before merging
 
 permissions:
   contents: read
