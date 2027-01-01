@@ -23,7 +23,7 @@ The desktop app runs in its own window: no browser, no console window; closing t
 
 ## Watermark
 
-Every page carries a faint, alternating "Ayla1230" and "8964". It does not block clicks or typing and it prints. Switching it off (Settings → Watermark) takes three tests: a button that runs away, a promise typed backwards (no pasting), and a progress bar that changes its mind at 99% before one last question. Switching it back on takes none. The tests are a joke, not protection: anyone who forks the code can remove them.
+Every page carries a faint, alternating "Ayla1230" and "8964". It does not block clicks or typing and it prints. Switching it off (Settings → Watermark) takes three tests: a button that runs away, a promise typed backwards (no pasting), and a progress bar that changes its mind at 99% before one last question. Switching it back on takes none. The tests are a joke, not protection; the real terms are in the [LICENSE](LICENSE).
 
 ## Quick start (from source)
 
@@ -200,3 +200,7 @@ The icon is a white acorn on black (`research_hub/web/favicon.svg`). The visual 
 ```bash
 python -m unittest discover tests
 ```
+
+## License
+
+[HELPHD Attribution License](LICENSE): free for personal, study and research use, forking and changes, but every copy and modified version must keep the LICENSE, the "HELPHD" name and "by Ayla1230" credit, and the watermark switched on by default; no passing it off as your own; selling it or using it in a paid service needs written permission. Third-party components keep their own licenses (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).

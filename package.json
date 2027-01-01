@@ -25,7 +25,8 @@
     },
     "files": [
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "icon": "electron/assets/icon.png",
     "extraResources": [
@@ -93,5 +94,6 @@
       "zh-TW",
       "en-US"
     ]
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

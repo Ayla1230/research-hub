@@ -1,7 +1,8 @@
 [project]
+license = { file = "LICENSE" }
 name = "research-hub"
 version = "1.2.8"
-description = "Research Hub — a local thesis-progress dashboard (研究進度中樞)"
+description = "HELPHD — a local thesis-progress dashboard (研究進度中樞)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
