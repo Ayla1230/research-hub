@@ -226,7 +226,7 @@ curl -X POST http://127.0.0.1:8770/api/agent/proposals -H "Authorization: Bearer
 
 ## 設計
 
-圖示是松鼠捧著堅果的剪影（`research_hub/web/favicon.svg`、`squirrel.svg`）。視覺設計依 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的設計系統建議：Minimalism & Swiss Style、IBM Plex Sans + JetBrains Mono（中文 Noto Sans TC）、白色為主調、細線分隔、單一靛藍強調色、等寬小標籤與點陣網格背景；符合其交付檢查清單（SVG 圖示、4.5:1 對比、可見焦點、鍵盤操作、`prefers-reduced-motion`、375–1440px 響應式）。
+圖示是黑底白色橡實（`research_hub/web/favicon.svg`）。視覺設計依 [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) 的設計系統建議：Minimalism & Swiss Style、IBM Plex Sans + JetBrains Mono（中文 Noto Sans TC）、白色為主調、細線分隔、單一靛藍強調色、等寬小標籤與點陣網格背景；符合其交付檢查清單（SVG 圖示、4.5:1 對比、可見焦點、鍵盤操作、`prefers-reduced-motion`、375–1440px 響應式）。
 
 ## 開發
 
