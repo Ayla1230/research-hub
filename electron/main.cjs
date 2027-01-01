@@ -17,7 +17,7 @@ const L = (a, b) => (zh() ? a : b);
 function backendCommand() {
   const args = ["serve", "--port", "0", "--no-browser", "--exit-with-stdin", "--lang", zh() ? "zh" : "en"];
   if (app.isPackaged) {
-    const exe = path.join(process.resourcesPath, "backend", process.platform === "win32" ? "research-hub-backend.exe" : "research-hub-backend");
+    const exe = path.join(process.resourcesPath, "backend", "research-hub-backend", process.platform === "win32" ? "research-hub-backend.exe" : "research-hub-backend");
     if (!fs.existsSync(exe)) throw new Error(L("找不到內建的 Research Hub 服務：", "Bundled Research Hub service not found: ") + exe);
     return { command: exe, args, cwd: os.homedir() };
   }
@@ -33,7 +33,7 @@ function startBackend() {
     let output = "";
     let settled = false;
     const done = (fn, value) => { if (!settled) { settled = true; clearTimeout(timer); fn(value); } };
-    // a one-file build unpacks itself and may be scanned by antivirus on first start
+    // the first start after installing can be slow while antivirus scans the new files
     const timer = setTimeout(() => { done(reject, new Error(L("Research Hub 服務啟動逾時。\n\n", "Research Hub timed out while starting.\n\n") + output.slice(-800))); stopBackend(); }, 120000);
     backend = spawn(launch.command, launch.args, {
       // stdin stays open as a lifeline: the service quits when this app goes away, even after a crash
@@ -65,7 +65,7 @@ function stopBackend() {
   backend = undefined;
   try { child.stdin.end(); } catch (_) { /* already closed */ }
   try {
-    // a one-file Windows build runs as two processes; stop the whole tree
+    // stop the whole process tree, in case the service started helpers
     if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
     else child.kill();
   } catch (_) { /* already gone */ }

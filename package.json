@@ -88,6 +88,10 @@
           ]
         }
       ]
-    }
+    },
+    "electronLanguages": [
+      "zh-TW",
+      "en-US"
+    ]
   }
 }
