@@ -9,3 +9,4 @@ dist/
 research_hub/web/diagrams/*.json
 .archify/**/review-*/
 *.log
+node_modules/

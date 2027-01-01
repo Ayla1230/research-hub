@@ -5,7 +5,23 @@
 
 <p align="center"><b>繁體中文</b> · <a href="README.en.md">English</a></p>
 
-## 快速開始
+## 下載安裝（桌面版，推薦）
+
+到 [Releases](https://github.com/Ayla1230/research-hub/releases/latest) 下載安裝檔，**不需要安裝 Python**：
+
+| 系統 | 檔案 |
+|---|---|
+| Windows | `Research-Hub-Setup-版本.exe`：雙擊安裝，可選安裝位置，會建立桌面與開始選單捷徑 |
+| macOS（Apple 晶片） | `Research-Hub-版本-arm64.dmg` |
+| Linux | `Research-Hub-版本-x86_64.AppImage`：加上執行權限後雙擊 |
+
+桌面版開啟後是獨立視窗，不需要瀏覽器，也沒有黑色命令視窗；關閉視窗即結束。資料和 `start.cmd` 版本存在同一個地方（`~/ResearchHub`），所以原本的資料會直接沿用。
+
+> 安裝檔沒有數位簽章。Windows 出現「Windows 已保護您的電腦」時，按「其他資訊」→「仍要執行」；macOS 第一次請在應用程式上按右鍵 →「打開」。
+
+**怎麼產生安裝檔**：在 GitHub 發佈新版本（tag 例如 `v1.2.8`）時，GitHub Actions（`.github/workflows/release.yml`）會在 Windows、macOS、Linux 上各自打包，完成後自動附加到該版本的 Releases 頁面，約需 10–20 分鐘。自己打包：`python -m pip install pyinstaller && npm install && npm run dist`，產生的檔案在 `dist/electron/`。
+
+## 快速開始（從原始碼執行）
 
 只需要 Python 3.10 以上，**不需安裝任何套件**（只用標準函式庫）。
 

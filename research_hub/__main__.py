@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--no-browser", action="store_true")
     serve.add_argument("--demo", action="store_true", help="fill an empty workspace with sample RQs, variables and papers")
     serve.add_argument("--no-watch", action="store_true", help="do not watch reference folders for new files")
+    serve.add_argument("--exit-with-stdin", action="store_true", help=argparse.SUPPRESS)  # desktop app: quit when its pipe closes
 
     mcp = sub.add_parser("mcp", help="run the MCP server over stdio (for AI agents)")
     mcp.add_argument("--url", default=os.environ.get("RESEARCH_HUB_URL", "http://127.0.0.1:8770"))
@@ -46,6 +47,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.host not in ("127.0.0.1", "localhost", "::1"):
             print("WARNING: Research Hub has no login. Only bind to a non-loopback address behind an authenticating proxy.",
                   file=sys.stderr)
+        if args.exit_with_stdin:
+            import threading
+
+            def _exit_when_parent_goes() -> None:
+                # the desktop app holds the other end of stdin; EOF means it quit or crashed
+                try:
+                    while sys.stdin.buffer.read(4096):
+                        pass
+                except (OSError, ValueError, AttributeError):
+                    pass
+                os._exit(0)
+            threading.Thread(target=_exit_when_parent_goes, daemon=True).start()
         store = Store(Path(args.data), lang=args.lang)
         if args.demo:
             from .demo import apply as demo
