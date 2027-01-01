@@ -30,7 +30,8 @@
   H.guessQtype = function (text) {
     const t = text || "";
     if (/比較|異同|差異|相較|區別|compare|contrast|differ/i.test(t)) return "compare";
-    if (/評論|批判|審稿|限制|critique|evaluate|review/i.test(t)) return "critique";
+    if (/請評論|批判|critique|evaluate|作為審稿人|假設你是.{0,12}審稿人|請指出.{0,20}(?:誤差|偏誤|缺失|問題)/i.test(t)) return "critique";
+    if (/請(?:分別)?設計|如果你是研究者|假設你(?:以|要)/.test(t)) return "apply";
     if (/(?:以|用|運用|套用).{0,20}(?:理論|觀點|模式).{0,20}(?:分析|解釋|推導)/.test(t)) return "apply";
     return "explain";
   };
