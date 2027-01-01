@@ -780,6 +780,35 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.req("/api/exam/from-file", raw=b"too short", headers={"X-Filename": "a.txt"})[0], 400)
         self.assertEqual(self.req("/api/tts", {"text": ""})[0], 400)
 
+    def test_mock_exam_flow_and_export(self):
+        import zipfile
+        self.store.apply_ops([{"op": "create", "entity": "question", "data": {"text": t, "outline": "1. 定義\n2. 理論\n3. 例子", "folder": "mock-test",
+                               "difficulty": d}} for t, d in (("何謂共同方法變異", "easy"), ("請比較信度與效度", "medium"), ("請以代理理論分析董事會", "hard"))])
+        code, body = self.req("/api/exam/generate", {"qtype": "creative", "count": 2, "theory": "代理理論"})
+        self.assertEqual(code, 200)
+        self.assertTrue(all("代理理論" in q["text"] for q in json.loads(body)["questions"]))
+        code, body = self.req("/api/exam/mock", {"count": 3, "folder": "mock-test"})
+        mock = json.loads(body)
+        self.assertEqual((code, len(mock["question_ids"])), (200, 3))
+        first = mock["question_ids"][0]
+        q = next(x for x in self.store.snapshot()["questions"] if x["id"] == first)
+        code, body = self.req("/api/exam/mock/submit", {"id": mock["id"], "answers": {str(first): q["outline"] * 3}, "seconds": 600})
+        out = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(out["results"]), 3)
+        self.assertGreater(out["results"][0]["score"], 0)
+        self.assertEqual(out["results"][1]["method"], "blank")
+        snap = self.store.snapshot()
+        done = next(m for m in snap["mocks"] if m["id"] == mock["id"])
+        self.assertEqual((done["status"], done["score"]), ("done", out["score"]))
+        self.assertEqual(len([a for a in snap["attempts"] if a["mock_id"] == mock["id"]]), 3)
+        for key in (False, True):
+            code, body = self.req("/api/export/mock-docx", {"id": mock["id"], "key": key})
+            blob = self.req(json.loads(body)["url"] + "?token=" + self.app.token, token=False)[1]
+            doc = zipfile.ZipFile(io.BytesIO(blob)).read("word/document.xml").decode()
+            self.assertIn("總分：100 分", doc)
+            self.assertEqual("評分項目" in doc, key)
+
     def test_unread_request_body_does_not_break_the_next_request(self):
         import http.client
         conn = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
@@ -1049,6 +1078,38 @@ class TopicThesisTests(unittest.TestCase):
         doc = zipfile.ZipFile(io.BytesIO(thesis.build(snap, {}))).read("word/document.xml").decode()
         for text in ("依據社會交換理論", "產生回報的義務", "台灣服務業", "H1：", "主管支持對建言行為有正向影響", "延伸建言行為"):
             self.assertIn(text, doc)
+
+    def test_question_types_rubric_and_generators(self):
+        self.assertEqual([exam.qtype_of(t) for t in ("請比較信度與效度", "請以代理理論分析這家公司", "請評論這篇研究的限制", "何謂共同方法變異")],
+                         ["compare", "apply", "critique", "explain"])
+        rubric = exam.parse_rubric("概念定義 | 40 | 定義清楚\n舉例 | 60 | 有例子", "explain")
+        self.assertEqual([(c["name"], c["points"]) for c in rubric], [("概念定義", 40), ("舉例", 60)])
+        self.assertTrue(rubric[0]["cue"])  # known criteria keep their signal words
+        self.assertEqual(len(exam.parse_rubric("", "creative")), 5)
+        q = {"text": "請比較中介變數與調節變數", "outline": "1. 定義中介變數\n2. 定義調節變數\n3. 目的與檢驗方式差異", "qtype": "compare", "rubric": ""}
+        good = ("中介變數是指X透過M影響Y的機制；調節變數是指改變X與Y關係強弱的變數。\n1. 目的不同：中介解釋為何，而調節說明何時。\n"
+                "2. 檢驗方式不同，相較之下調節用交互作用項。\n3. 適用時機：當要解釋機制時適合中介。例如主管支持透過心理安全感影響建言。\n"
+                "綜上，兩者核心差異在於回答為何或何時，這是研究設計時選擇模型的重要依據，也影響資料蒐集與分析的方式。") * 2
+        strong, weak = exam.grade_rubric(q, good), exam.grade_rubric(q, "不知道")
+        self.assertGreater(strong["score"], 70)
+        self.assertEqual(weak["score"], 0)
+        self.assertEqual(sum(r["points"] for r in strong["breakdown"]), 100)
+        snap = {"variables": [{"symbol": "X1", "role": "iv", "name_zh": "主管支持"}, {"symbol": "Y1", "role": "dv", "name_zh": "建言行為"}],
+                "papers": [{"title": "T", "authors": "Davis, F.", "year": 1989}], "grounding": {"main_theory": "社會交換理論"}, "relations": [], "topic": {}}
+        for qtype in exam.QTYPES:
+            got = exam.generate_typed(qtype, snap, count=3, seed=2)
+            self.assertTrue(got and all(g["qtype"] == qtype and g["outline"] and g["rubric"] for g in got), qtype)
+        self.assertIn("主管支持", exam.generate_typed("apply", snap, count=1, seed=1)[0]["text"])
+        creative = exam.generate_typed("creative", snap, count=2, theory="代理理論", scenario="貓決定要不要理你")
+        self.assertTrue(all("代理理論" in c["text"] and "貓" in c["text"] for c in creative))
+
+    def test_build_mock_spreads_difficulty(self):
+        qs = [{"id": i, "text": t, "difficulty": d, "status": "new", "score": 0, "minutes": 20, "folder": "A", "qtype": ""}
+              for i, (t, d) in enumerate([("請比較A與B", "easy"), ("何謂X", "medium"), ("請評論研究", "medium"), ("請以理論分析", "hard"), ("何謂Y", "medium")], 1)]
+        plan = exam.build_mock({"questions": qs}, count=3, folder="A", seed=1)
+        levels = [next(q["difficulty"] for q in qs if q["id"] == i) for i in plan["question_ids"]]
+        self.assertEqual((levels[0], levels[-1], plan["minutes"]), ("easy", "hard", 60))
+        self.assertEqual(exam.build_mock({"questions": qs}, folder="none")["question_ids"], [])
 
     def test_voice_rejects_empty_and_unknown(self):
         with self.assertRaises(voice.VoiceError):

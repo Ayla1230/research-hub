@@ -139,17 +139,22 @@
     const minutes = H.input(d.minutes || 30, { type: "number", min: 0, max: 600 });
     const analysis = H.textarea(d.analysis, { rows: 4 }), outline = H.textarea(d.outline, { rows: 6 });
     const paper = H.select(String(d.paper_id || 0), [["0", "—"], ...H.state.papers.map((p) => [String(p.id), p.title.slice(0, 70)])]);
+    const qtype = H.select(d.qtype || "", [["", L("自動判斷", "Auto")], ...Object.entries(H.QTYPES).map(([k, v]) => [k, L(v[0], v[1])])]);
+    const rubric = H.textarea(d.rubric, { rows: 5, placeholder: L("一行一項：評分項目 | 配分 | 得分要件（留空就用題型的預設標準）", "One per line: criterion | points | what earns them (blank = the type's default)") });
+    const fillRubric = H.btn(L("套用題型預設標準", "Use the type's default"), { small: true, variant: "ghost", onclick: () => { rubric.value = H.defaultRubric(qtype.value || H.guessQtype(text.value)); } });
     const save = async () => {
       if (!text.value.trim()) { text.focus(); return H.toast(L("請輸入題目", "Enter the question"), "error"); }
       const data = { text: text.value, folder: folder.value.trim(), kind: kind.value, difficulty: diff.value, source: source.value, year: Number(year.value || 0),
-        minutes: Number(minutes.value || 0), analysis: analysis.value, outline: outline.value, paper_id: Number(paper.value) };
+        minutes: Number(minutes.value || 0), analysis: analysis.value, outline: outline.value, paper_id: Number(paper.value), qtype: qtype.value, rubric: rubric.value };
       try { await H.ops([q ? { op: "update", entity: "question", id: q.id, data } : { op: "create", entity: "question", data }], true); H.closeLayer(); } catch (e) { H.toast(e.message, "error"); }
     };
     H.openLayer("modal", q ? L("編輯考題", "Edit question") : L("新增考題", "Add question"), el("div.form-grid", null,
       el("div.span2", null, H.field(L("題目", "Question") + " *", text)), H.field(L("資料夾", "Folder"), folder), H.field(L("類型", "Kind"), kind),
       H.field(L("難度", "Difficulty"), diff), H.field(L("作答時間（分鐘）", "Minutes"), minutes), H.field(L("出處", "Source"), source), H.field(L("年度", "Year"), year),
       el("div.span2", null, H.field(L("相關文獻", "Related paper"), paper)),
-      el("div.span2", null, H.field(L("考題解析", "Analysis"), analysis)), el("div.span2", null, H.field(L("答題架構（一行一個重點）", "Answer outline (one point per line)"), outline))),
+      el("div.span2", null, H.field(L("考題解析", "Analysis"), analysis)), el("div.span2", null, H.field(L("答題架構（一行一個重點）", "Answer outline (one point per line)"), outline)),
+      H.field(L("題型", "Question type"), qtype), el("div", null),
+      el("div.span2", null, H.field(L("評分標準（rubric）", "Rubric"), rubric), fillRubric)),
     [q ? H.btn(L("刪除", "Delete"), { icon: "trash", variant: "danger-ghost", class: "left", onclick: async () => { if (await H.confirm(L("刪除這題？", "Delete this question?"))) H.ops([{ op: "delete", entity: "question", id: q.id }]); } }) : null,
       H.btn(L("取消", "Cancel"), { variant: "ghost", onclick: H.closeLayer }), H.btn(L("儲存", "Save"), { variant: "primary", onclick: save })], { wide: true });
   };
@@ -177,10 +182,12 @@
       const gap = nextGap(q.review_interval, r.score);
       await H.api("/api/ops", { body: { ops: [
         { op: "update", entity: "question", id: q.id, data: { answer: answer.value, score: r.score, feedback: text, status: r.score >= 80 ? "mastered" : "practiced", review_interval: gap, review_date: addDays(gap) } },
-        { op: "create", entity: "attempt", data: { question_id: q.id, answer: answer.value, score: r.score, coverage: r.coverage, feedback: text, seconds: Math.max(0, total - left) } }] } });
+        { op: "create", entity: "attempt", data: { question_id: q.id, answer: answer.value, score: r.score, coverage: r.coverage, feedback: text, seconds: Math.max(0, total - left),
+          breakdown: JSON.stringify(r.breakdown || []).slice(0, 8000) } }] } });
       q.review_interval = gap;
       H.toast(L(`已記錄，${gap} 天後再複習`, `Recorded — review again in ${gap} day(s)`), "ok");
-      H.put(feedback, el("div.ex-score", null, el("strong.mono", null, r.score), el("span", null, " / 100 · " + (r.method === "ai" ? "AI" : L("依答題架構關鍵詞比對", "outline keyword match")))),
+      H.put(feedback, el("div.ex-score", null, el("strong.mono", null, r.score), el("span", null, " / 100 · " + (r.method === "ai" ? L("AI 依評分標準", "AI, by rubric") : L("依評分標準與答題架構比對", "rubric and outline match")))),
+        H.rubricView(r),
         r.hit.length ? el("ul.ex-hit", null, r.hit.map((p) => el("li", null, H.icon("check", 13), p))) : null,
         r.missed.length ? el("ul.ex-miss", null, r.missed.map((p) => el("li", null, H.icon("alert", 13), p))) : null,
         r.strengths ? el("p", null, el("b", null, L("優點 ", "Strengths ")), r.strengths) : null, r.gaps ? el("p", null, el("b", null, L("不足 ", "Gaps ")), r.gaps) : null,
@@ -213,6 +220,7 @@
       : L("依歷屆考題高頻主題、文獻 5C 筆記與你的變數產生。", "From frequent past topics, 5C notes and your variables."));
   }
 
+  H.showCandidates = (r, heading, note) => showCandidates(r, heading, note);
   function showCandidates(r, heading, note) {
     const chosen = new Set(r.questions.map((_, i) => i));
     const spans = [];
@@ -233,7 +241,7 @@
       titleFix ? H.field(L("偵測到的論文題目（不對可以直接改，題目文字會一起更新）", "Detected paper title (edit it if wrong; the questions update)"), titleFix) : null, list),
     [H.btn(L("取消", "Cancel"), { variant: "ghost", onclick: H.closeLayer }), H.btn(L("加入題庫", "Add to bank"), { variant: "primary", onclick: async () => {
       const ops = r.questions.filter((_, i) => chosen.has(i)).map((q) => ({ op: "create", entity: "question", data: { text: q.text, folder: q.folder || "", kind: "predicted",
-        difficulty: q.difficulty || "", outline: q.outline || "", paper_id: q.paper_id || 0, source: r.source || (r.method === "ai" ? "AI" : ""), minutes: 30 } }));
+        difficulty: q.difficulty || "", outline: q.outline || "", qtype: q.qtype || "", rubric: q.rubric || "", paper_id: q.paper_id || 0, source: r.source || (r.method === "ai" ? "AI" : ""), minutes: 30 } }));
       if (ops.length) await H.ops(ops, true);
       H.closeLayer();
     } })], { wide: true });
@@ -261,11 +269,14 @@
     const toolbar = el("div.toolbar.wrap", null,
       ui.examMode === "questions" ? el("div.seg.small", { role: "radiogroup" }, [["all", L("全部", "All")], ...Object.keys(KIND).map((k) => [k, pick(KIND, k)])].map(([k, l]) =>
         el("button.seg-btn", { type: "button", role: "radio", "aria-checked": String(ui.examKind === k), dataset: { fkey: "exk-" + k }, onclick: () => go({ examKind: k }) }, l))) : null,
-      el("span.grow"), el("label.ci-prov", null, aiBox, el("span", null, "AI")), predictBtn,
+      el("span.grow"), el("label.ci-prov", null, aiBox, el("span", null, "AI")),
+      H.btn(L("依題型出題", "Generate by type"), { icon: "sparkle", variant: "outline", onclick: () => H.openGenerate(aiBox.checked) }), predictBtn,
       H.btn(L("新增考題", "Add question"), { icon: "plus", variant: "primary", onclick: () => H.editQuestion() }));
 
     let main;
-    if (ui.examMode === "papers") {
+    if (ui.examMode === "mock") {
+      main = H.mockView(aiBox.checked);
+    } else if (ui.examMode === "papers") {
       main = ps.length ? el("div.ex-list", null, ps.map((p) => el("article.ex-card", null,
         el("div.ex-card-head", null, el("button.paper-title", { type: "button", onclick: () => H.editPaper(p) }, p.title), H.fiveCDots(p)),
         el("p.muted.sm", null, `${(p.authors || "").split(";")[0]}${p.year ? " · " + p.year : ""}${p.folder ? " · " + p.folder : ""}`),
@@ -284,7 +295,8 @@
         const paper = q.paper_id ? H.by(s.papers, q.paper_id) : null;
         return el("article.ex-card." + q.status, null,
           el("div.ex-card-head", null,
-            el("span.pill.kind-" + q.kind, null, pick(KIND, q.kind)), q.difficulty ? el("span.pill.diff-" + q.difficulty, null, pick(DIFF, q.difficulty)) : null,
+            el("span.pill.kind-" + q.kind, null, pick(KIND, q.kind)),
+            el("span.pill.qtype", null, L(...(H.QTYPES[q.qtype || H.guessQtype(q.text)] || ["", ""]))), q.difficulty ? el("span.pill.diff-" + q.difficulty, null, pick(DIFF, q.difficulty)) : null,
             el("span.pill" + (q.status === "mastered" ? ".approved" : ""), null, pick(QSTATUS, q.status) + (q.score ? ` · ${q.score}` : "")),
             el("span.mono.muted.sm.push", null, [q.folder, q.source, q.year || ""].filter(Boolean).join(" · "))),
           el("p.ex-qtext", null, q.text),

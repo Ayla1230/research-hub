@@ -66,7 +66,8 @@
     }
     if (sec === "exam") {
       const mode = H.ui.examMode || "questions";
-      return [["questions", H.lang === "en" ? "Questions" : "考題整理", s.questions.length], ["papers", H.lang === "en" ? "Readings" : "文獻整理", s.papers.filter((p) => p.folder).length]]
+      return [["questions", H.lang === "en" ? "Questions" : "考題整理", s.questions.length], ["mock", H.lang === "en" ? "Mock exams" : "模擬試卷", (s.mocks || []).length],
+        ["papers", H.lang === "en" ? "Readings" : "文獻整理", s.papers.filter((p) => p.folder).length]]
         .map(([id, label, n]) => item(label, mode === id, () => { H.ui.examMode = id; H.render.exam(); topbar(); document.getElementById("nav-" + id)?.focus(); }, n, "nav-" + id));
     }
     if (sec === "home") {

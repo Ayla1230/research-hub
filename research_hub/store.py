@@ -37,6 +37,8 @@ MEASURE_SOURCES = ("", "self", "supervisor", "peer", "objective", "manipulated",
 DESIGN_PURPOSES = ("", "describe", "change", "causal")
 DESIGN_TYPES = ("", "cross_sectional", "longitudinal", "experiment")
 CHECK_STATUS = ("", "ok", "issue")
+QUESTION_TYPES = ("", "explain", "compare", "critique", "apply", "creative")
+MOCK_STATUS = ("draft", "done")
 THEORY_STRATEGY = ("", "single", "competing", "combining", "integrating")
 HOOK_TYPES = ("", "trend", "quote")
 ESTABLISH = ("", "synthesized", "progressive", "noncoherence")
@@ -148,13 +150,20 @@ ENTITIES: dict[str, dict] = {
             "score": ("int", (0, 100)), "status": ("enum", QUESTION_STATUS), "paper_id": ("int", None),
             "feedback": ("text", None), "position": ("int", None),
             "review_date": ("date", None), "review_interval": ("int", (0, 365)),  # spaced review: next date, current gap in days
+            "qtype": ("enum", QUESTION_TYPES), "rubric": ("text", None),  # rubric: one "criterion | points | what earns them" per line
         },
         "required": ("text",),
+    },
+    "mock": {  # a mock exam paper: several questions answered in one sitting
+        "table": "mocks",
+        "fields": {"title": ("str", None), "question_ids": ("str", None), "minutes": ("int", (0, 600)), "status": ("enum", MOCK_STATUS),
+                   "score": ("int", (0, 100)), "seconds": ("int", (0, 86400)), "feedback": ("text", None)},
+        "required": ("title",),
     },
     "attempt": {  # one handed-in practice answer; kept so progress on a question can be seen over time
         "table": "attempts",
         "fields": {"question_id": ("ref", "question"), "answer": ("text", None), "score": ("int", (0, 100)), "coverage": ("int", (0, 100)),
-                   "feedback": ("text", None), "seconds": ("int", (0, 86400))},
+                   "feedback": ("text", None), "seconds": ("int", (0, 86400)), "mock_id": ("int", None), "breakdown": ("text", None)},
         "required": ("question_id",),
     },
     "story": {  # my own research story, one row per C (fixed: updated, never created or deleted)
@@ -344,6 +353,11 @@ CREATE TABLE IF NOT EXISTS attempts (
   score INTEGER NOT NULL DEFAULT 0, coverage INTEGER NOT NULL DEFAULT 0, feedback TEXT NOT NULL DEFAULT '', seconds INTEGER NOT NULL DEFAULT 0,
   created TEXT NOT NULL, updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mocks (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL, question_ids TEXT NOT NULL DEFAULT '', minutes INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft', score INTEGER NOT NULL DEFAULT 0, seconds INTEGER NOT NULL DEFAULT 0,
+  feedback TEXT NOT NULL DEFAULT '', created TEXT NOT NULL, updated TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS design (
   id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, purpose TEXT NOT NULL DEFAULT '', design TEXT NOT NULL DEFAULT '',
   waves INTEGER NOT NULL DEFAULT 0, sample TEXT NOT NULL DEFAULT '', limitations TEXT NOT NULL DEFAULT '',
@@ -441,6 +455,14 @@ class Store:
                 if "review_date" not in have:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN review_date TEXT NOT NULL DEFAULT ''")
                     db.execute(f"ALTER TABLE {table} ADD COLUMN review_interval INTEGER NOT NULL DEFAULT 0")
+            qcols = {r["name"] for r in db.execute("PRAGMA table_info(questions)")}
+            for col in ("qtype", "rubric"):
+                if col not in qcols:
+                    db.execute(f"ALTER TABLE questions ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+            acols = {r["name"] for r in db.execute("PRAGMA table_info(attempts)")}
+            if "mock_id" not in acols:
+                db.execute("ALTER TABLE attempts ADD COLUMN mock_id INTEGER NOT NULL DEFAULT 0")
+                db.execute("ALTER TABLE attempts ADD COLUMN breakdown TEXT NOT NULL DEFAULT ''")
             stamp = now()
             db.execute("INSERT OR IGNORE INTO topic (key, created, updated) VALUES ('main', ?, ?)", (stamp, stamp))
             db.execute("INSERT OR IGNORE INTO hook (key, created, updated) VALUES ('main', ?, ?)", (stamp, stamp))
@@ -606,7 +628,8 @@ class Store:
                 "hook": (rows("SELECT * FROM hook WHERE key='main'") or [{}])[0],
                 "grounding": (rows("SELECT * FROM grounding WHERE key='main'") or [{}])[0],
                 "questions": rows("SELECT * FROM questions ORDER BY folder, position, id"),
-                "attempts": rows("SELECT id, question_id, score, coverage, seconds, created FROM attempts ORDER BY id DESC LIMIT 1000"),
+                "attempts": rows("SELECT id, question_id, score, coverage, seconds, mock_id, created FROM attempts ORDER BY id DESC LIMIT 1000"),
+                "mocks": rows("SELECT * FROM mocks ORDER BY id DESC LIMIT 200"),
                 "story": rows("SELECT * FROM story ORDER BY CASE key WHEN 'common' THEN 0 WHEN 'complication' THEN 1 "
                               "WHEN 'concern' THEN 2 WHEN 'course' THEN 3 ELSE 4 END"),
                 "papers": rows("SELECT * FROM papers ORDER BY updated DESC, id DESC"),

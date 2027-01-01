@@ -1012,3 +1012,27 @@ body[data-section]:not([data-section="home"]) .band { padding-top: 32px; }
 .gr .lbl { font-size: 12px; color: var(--muted); }
 .gr-step.main .lbl { color: var(--ink); font-weight: 600; }
 @media (max-width: 800px) { .gr-three, .gr-flow { grid-template-columns: 1fr; } }
+
+/* ---------- rubric, generator and mock exams ---------- */
+.pill.qtype { background: var(--bg-sunk); color: var(--ink-2); }
+.rb-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+.rb-table th, .rb-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rb-table thead th { font-size: 12px; color: var(--muted); font-weight: 500; }
+.rb-table td.mono { white-space: nowrap; }
+.rb-bar { display: block; width: 80px; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--bg-sunk); overflow: hidden; }
+.rb-bar i { display: block; height: 100%; }
+.rb-table tr.hi .rb-bar i { background: var(--ok); } .rb-table tr.mid .rb-bar i { background: var(--warn); } .rb-table tr.lo .rb-bar i { background: var(--bad); }
+.gen .hk-choice { margin-bottom: 14px; }
+.mk .card { margin-bottom: 16px; }
+.mk-form { display: grid; grid-template-columns: 90px 120px 1fr 1fr auto; gap: 12px; align-items: end; }
+.mk-form .btn { height: 38px; }
+.mk-take { display: grid; gap: 12px; }
+.mk-tabs { margin-left: auto; }
+.mk-result:empty { display: none; }
+.mk-result { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
+.mk-res { border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
+.mk-res > summary { display: flex; gap: 10px; align-items: center; padding: 10px 0; cursor: pointer; list-style: none; }
+.mk-res > summary .pill { margin-left: auto; }
+.mk-res[open] { padding-bottom: 12px; }
+@media (max-width: 900px) { .mk-form { grid-template-columns: 1fr 1fr; } }
+.mk-warn:empty { display: none; } .mk-warn { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }

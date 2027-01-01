@@ -72,7 +72,8 @@ OUTLINE_TEMPLATE_EN = ("1. Opening: restate the question and define key terms ({
 def seed_ops(existing: list[dict]) -> list[dict]:
     have = {q["text"].strip() for q in existing}
     return [{"op": "create", "entity": "question", "data": {"folder": folder, "kind": "predicted", "difficulty": level, "text": text,
-                                                            "outline": outline, "source": "Research Hub 範例題庫", "minutes": 30}}
+                                                            "outline": outline, "source": "Research Hub 範例題庫", "minutes": 30,
+                                                            "qtype": qtype_of(text), "rubric": rubric_text(qtype_of(text))}}
             for folder, level, text, outline in SEED if text not in have]
 
 
@@ -295,3 +296,252 @@ def from_paper_prompt(text: str, filename: str, lang: str) -> tuple[str, str]:
               "Each outline is a numbered answer structure, one point per line.")
     excerpt = text[:9000] + ("\n…\n" + text[-3000:] if len(text) > 12000 else "")
     return system, f"File: {filename}\n\n{excerpt}"
+
+
+# ---------------------------------------------------------------- question types, rubrics and mock exams
+QTYPES = {
+    "explain": ("說明題", "Explain"), "compare": ("比較題", "Compare"), "critique": ("評論題", "Critique"),
+    "apply": ("應用題", "Apply"), "creative": ("腦洞應用題", "Theory in an odd setting"),
+}
+# criterion, points, what earns them, signal words (regex) the rule-based grader looks for
+RUBRICS = {
+    "explain": [
+        ("概念定義", 25, "正確定義題目中的關鍵概念", r"是指|定義|意指|係指|所謂|指的是|refers? to|defined as|means"),
+        ("理論依據與文獻", 25, "指出理論或學者的核心主張", r"理論|學者|提出|主張|認為|研究指出|[（(][^（()）]{0,40}\d{4}[）)]|theory|argue"),
+        ("分點論述", 25, "分點、有條理地回答每個子題", r"^\s*(?:\d+[.、)]|[一二三四五六]、|第[一二三四五]|首先|其次|再者|最後|first|second)"),
+        ("舉例", 15, "用自己的研究或一篇文獻具體舉例", r"例如|舉例|以.{1,20}為例|比如|譬如|e\.g\.|for example|for instance"),
+        ("結論", 10, "最後用一句話回答題目", r"綜上|總之|總結|結論|因此可知|in sum|in conclusion|overall"),
+    ],
+    "compare": [
+        ("各自定義", 20, "分別定義要比較的概念", r"是指|定義|意指|係指|所謂|refers? to|defined as"),
+        ("比較面向", 35, "至少三個面向的異同（目的、假設、資料、適用時機…）", r"相同|不同|差異|相較|相對於|而|反之|則|共同|都|皆|whereas|while|unlike|similar|differ"),
+        ("適用時機", 20, "說明各自適合什麼情況", r"適合|適用|時機|情境|當.{1,20}時|應選|較佳|when|suitable|appropriate"),
+        ("舉例", 15, "各舉一個例子", r"例如|舉例|以.{1,20}為例|比如|e\.g\.|for example"),
+        ("結論", 10, "總結核心差異", r"綜上|總之|總結|結論|in sum|in conclusion"),
+    ],
+    "critique": [
+        ("摘要研究", 20, "簡述研究問題、方法與發現", r"研究問題|目的|探討|方法|樣本|資料|發現|結果|method|sample|find"),
+        ("優點", 20, "指出研究的貢獻與優點", r"優點|貢獻|優勢|值得肯定|創新|strength|contribut"),
+        ("限制與批判", 35, "有理由的批判：理論、設計、測量、推論", r"限制|不足|缺點|問題|疑慮|無法|未能|然而|但|卻|limitation|weakness|however|cannot"),
+        ("改善建議", 15, "具體可行的改善方式", r"建議|改善|可以|應|若能|未來研究|suggest|should|could|future"),
+        ("結論", 10, "整體評價", r"綜上|總之|總結|整體而言|in sum|overall"),
+    ],
+    "apply": [
+        ("理論核心邏輯", 25, "說明理論的核心假設與機制", r"理論|核心|假設|主張|機制|認為|theory|assum|mechanism"),
+        ("對應研究情境", 30, "把理論的概念對應到研究中的變數或行動者", r"對應|相當於|代表|即|就是|扮演|在本研究|在此|corresponds?|represents?"),
+        ("推導假設或預測", 25, "依理論推論出可檢驗的假設或預測", r"因此|所以|預測|推論|假設|會導致|將會|H\d|predict|hypothes|therefore|lead to"),
+        ("邊界條件與限制", 10, "理論在此情境的限制或邊界", r"限制|邊界|不適用|例外|前提|然而|但|boundary|limit|however"),
+        ("結論", 10, "總結理論帶來的洞見", r"綜上|總之|總結|結論|in sum|in conclusion"),
+    ],
+    "creative": [
+        ("理論核心假設", 25, "先講清楚理論的核心假設，才能套用", r"理論|核心|假設|主張|認為|前提|theory|assum"),
+        ("情境元素對應", 25, "情境中誰是誰：把角色、資源、規則對應到理論概念", r"對應|相當於|代表|就像|扮演|好比|是.{0,6}的|corresponds?|represents?|plays"),
+        ("用理論推論", 25, "理論會預測會發生什麼，並說明為什麼", r"因此|所以|預測|推論|會導致|將會|可能會|結果|predict|therefore|lead to|would"),
+        ("理論解釋不到之處", 15, "指出這個情境裡理論失靈或需要修正的地方", r"無法解釋|解釋不了|限制|例外|不適用|失靈|然而|但|卻|cannot explain|limit|however"),
+        ("回到學術意涵", 10, "這個分析對研究或管理實務有什麼啟示", r"研究|管理|實務|意涵|啟示|延伸|implication|research|practice"),
+    ],
+}
+
+THEORIES = ["代理理論", "資源基礎觀點", "社會交換理論", "制度理論", "動態能力", "交易成本理論", "利害關係人理論", "計畫行為理論",
+            "社會認同理論", "高層理論", "注意力基礎觀點", "資源依賴理論", "社會網絡理論", "信號理論", "期望理論", "公平理論",
+            "工作要求－資源模式", "資源保存理論", "組織學習理論", "科技接受模式"]
+SCENARIOS = ["霍格華茲魔法學校換了一位新校長", "期末分組報告有一位組員一直搭便車", "你家巷口同時開了兩家同品牌手搖飲",
+             "偶像團體的人氣成員宣布退團", "媽祖遶境期間各宮廟的分工與協調", "研究室 LINE 群組裡只有你在回老師訊息",
+             "颱風天縣市政府決定要不要放假", "夜市某個攤位永遠大排長龍、隔壁卻沒人", "便利商店推出集點換公仔活動",
+             "你的貓決定今天要不要理你", "一部 Netflix 影集決定要不要續訂第二季", "婚禮籌備時新人、雙方家長與婚顧公司的分工",
+             "學校宿舍抽籤制度改成先繳費先選", "寶可夢 GO 玩家在公園聚集打團體戰", "實驗室裡只有一台高階電腦大家要輪流用"]
+PAIRS = [("中介變數", "調節變數"), ("信度", "效度"), ("橫斷面研究", "縱貫研究"), ("質性研究", "量化研究"), ("改變共識", "建立共識"),
+         ("不完整性", "不足性"), ("控制變數", "調節變數"), ("理論結合", "整合理論"), ("Gioia 方法", "Eisenhardt 多個案方法"),
+         ("程序控制共同方法變異", "統計控制共同方法變異"), ("探索性因素分析", "驗證性因素分析"), ("聚合式混合設計", "解釋性序列設計"),
+         ("內部效度", "外部效度"), ("理論抽樣", "隨機抽樣")]
+
+
+def qtype_of(text: str) -> str:
+    """Best guess of a question's type from its wording."""
+    t = text or ""
+    if re.search(r"比較|異同|差異|相較|區別|compare|contrast|differ", t, re.I):
+        return "compare"
+    if re.search(r"評論|批判|審稿|限制|critique|evaluate|review", t, re.I):
+        return "critique"
+    if re.search(r"(?:以|用|運用|套用).{0,20}(?:理論|觀點|模式).{0,20}(?:分析|解釋|推導)|apply|analy[sz]e .* using", t, re.I):
+        return "apply"
+    return "explain"
+
+
+def rubric_text(qtype: str, lang: str = "zh") -> str:
+    rows = RUBRICS.get(qtype) or RUBRICS["explain"]
+    return "\n".join(f"{name} | {pts} | {desc}" for name, pts, desc, _ in rows)
+
+
+def parse_rubric(text: str, qtype: str = "explain") -> list[dict]:
+    """Rubric lines "criterion | points | what earns them"; falls back to the type's default rubric."""
+    defaults = {name: cue for name, _, _, cue in (RUBRICS.get(qtype) or RUBRICS["explain"])}
+    out = []
+    for line in (text or "").splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) >= 2 and parts[0]:
+            try:
+                pts = max(0, min(100, int(float(parts[1]))))
+            except ValueError:
+                continue
+            out.append({"name": parts[0][:40], "points": pts, "desc": (parts[2] if len(parts) > 2 else "")[:200], "cue": defaults.get(parts[0], "")})
+    if not out:
+        out = [{"name": n, "points": p, "desc": d, "cue": c} for n, p, d, c in (RUBRICS.get(qtype) or RUBRICS["explain"])]
+    return out
+
+
+def grade_rubric(question: dict, answer: str) -> dict:
+    """Rule-based rubric grading. Each criterion earns its points from (a) the criterion's signal words in the answer and
+    (b) how much of the answer outline the answer covers. It rewards structure and coverage; it cannot judge whether an
+    argument is correct, which is why the breakdown says so."""
+    qtype = question.get("qtype") or qtype_of(question.get("text", ""))
+    rubric = parse_rubric(question.get("rubric") or "", qtype)
+    cov = coverage(question.get("outline") or "", answer)
+    text = answer or ""
+    length = cov["length"]
+    size = min(1.0, length / 300) if length else 0.0  # very short answers cannot earn full marks
+    rows, total, possible = [], 0.0, 0
+    for c in rubric:
+        own = [w for w in topic_mod.tokens(c["name"] + " " + c["desc"]) if len(w) > 1]
+        named = sum(1 for w in own if w in text) / len(own) if own else 0.0
+        hits = len(re.findall(c["cue"], text, re.I | re.M)) if c["cue"] else 0
+        cue = min(1.0, hits / 2)
+        signal = max(cue, named) * 0.6 + (cov["coverage"] / 100) * 0.4
+        earned = round(c["points"] * min(1.0, signal) * (0.4 + 0.6 * size))
+        rows.append({"name": c["name"], "points": c["points"], "earned": earned, "desc": c["desc"],
+                     "note": "" if earned >= c["points"] * 0.6 else ("未見相關論述" if earned < c["points"] * 0.3 else "可再展開")})
+        total += earned
+        possible += c["points"]
+    score = round(100 * total / possible) if possible else cov["score"]
+    return {"score": score, "breakdown": rows, "coverage": cov["coverage"], "hit": cov["hit"], "missed": cov["missed"],
+            "length": length, "method": "rules", "qtype": qtype}
+
+
+def grade_rubric_prompt(question: dict, answer: str, lang: str) -> tuple[str, str]:
+    qtype = question.get("qtype") or qtype_of(question.get("text", ""))
+    rubric = parse_rubric(question.get("rubric") or "", qtype)
+    language = "English" if lang == "en" else "Traditional Chinese (Taiwan)"
+    system = ("You grade a graduate essay-exam answer against a rubric, strictly but constructively. For each criterion give the points earned "
+              f"(0 to its maximum) and one sentence of feedback. Judge correctness of concepts, not just keywords. Write in {language}. "
+              'Reply with ONE JSON object: {"criteria": [{"name": str, "earned": int, "note": str}], "strengths": str, "gaps": str, "rewrite_tip": str}.')
+    rows = "\n".join(f"- {c['name']} (max {c['points']}): {c['desc']}" for c in rubric)
+    return system, f"Question: {question['text'][:2000]}\nRubric:\n{rows}\nExpected outline:\n{(question.get('outline') or '')[:2000]}\n\nAnswer:\n{answer[:8000]}"
+
+
+def _pick(items: list, k: int, rng) -> list:
+    seen, unique = set(), []
+    for it in items:
+        key = repr(it)
+        if key not in seen:
+            seen.add(key)
+            unique.append(it)
+    rng.shuffle(unique)
+    return unique[:k]
+
+
+def generate_typed(qtype: str, snapshot: dict, lang: str = "zh", count: int = 4, seed: int | None = None, theory: str = "", scenario: str = "") -> list[dict]:
+    """Essay questions of one type, built from the workspace (theories, variables, papers, topic) and the lists above."""
+    import random
+    rng = random.Random(seed)
+    g = snapshot.get("grounding") or {}
+    own_theories = [t for t in [g.get("main_theory", "")] + [r.get("theory", "") for r in snapshot.get("relations", [])] if (t or "").strip()]
+    theories = list(dict.fromkeys([theory] if theory else own_theories + THEORIES))
+    variables = [v for v in snapshot.get("variables", []) if v.get("role") in ("iv", "dv", "med", "mod")]
+    name = lambda v: v.get("name_zh") or v.get("name_en") or v.get("symbol")  # noqa: E731
+    topic = ((snapshot.get("topic") or {}).get("title") or "").strip()
+    out = []
+
+    def add(text, outline, level="medium", reason=""):
+        out.append({"text": text, "outline": outline, "difficulty": level, "reason": reason, "qtype": qtype, "rubric": rubric_text(qtype, lang)})
+
+    if qtype == "compare":
+        pairs = list(PAIRS)
+        if len(variables) >= 2:
+            pairs.insert(0, (name(variables[0]), name(variables[1])))
+        for a, b in _pick(pairs, count, rng):
+            add(f"請比較「{a}」與「{b}」：分別定義，從至少三個面向說明異同，並說明各自適用的研究情境，各舉一例。",
+                f"1. 定義{a}\n2. 定義{b}\n3. 面向一：目的或核心假設的異同\n4. 面向二：資料、測量或分析方式的異同\n5. 面向三：適用時機與限制\n6. 各舉一例\n7. 結論：兩者最關鍵的差異", "medium", f"{a} vs {b}")
+    elif qtype == "critique":
+        papers = [p for p in snapshot.get("papers", []) if p.get("title")]
+        for p in _pick(papers, count, rng) or [{"title": "一篇你熟悉的實證論文", "authors": ""}]:
+            who = (p.get("authors") or "").split(";")[0].split(",")[0].strip()
+            ref = f"{who} ({p.get('year') or 'n.d.'})" if who else f"「{p['title'][:60]}」"
+            add(f"請評論 {ref}：簡述其研究問題、方法與發現，指出兩項優點與三項限制（理論、研究設計、測量或推論），並提出具體改善建議。",
+                "1. 摘要：研究問題、理論、方法、主要發現\n2. 優點一、優點二\n3. 限制一：理論或論證\n4. 限制二：研究設計或樣本\n5. 限制三：測量或推論（如共同方法變異、因果推論）\n6. 具體改善建議\n7. 整體評價", "hard", "paper")
+    elif qtype == "apply":
+        pairs = [(variables[i], variables[j]) for i in range(len(variables)) for j in range(len(variables)) if variables[i].get("role") == "iv" and variables[j].get("role") in ("dv", "med")]
+        for t in _pick(theories, count, rng):
+            if pairs:
+                x, y = rng.choice(pairs)
+                text = f"請以{t}推導「{name(x)}」對「{name(y)}」的假設：說明理論的核心邏輯、兩個變數分別對應理論中的什麼概念、推導出的假設與機制，並提出一項邊界條件。"
+            else:
+                target = f"你的研究（{topic}）" if topic else "一個你熟悉的組織現象"
+                text = f"請以{t}分析{target}：說明理論核心邏輯、對應的關鍵變數，推導出一項可檢驗的假設，並說明其邊界條件。"
+            add(text, f"1. {t}的核心假設與機制\n2. 研究中的概念如何對應到理論\n3. 推導：因此 X 會如何影響 Y（寫成假設）\n4. 解釋機制（中間狀態或過程）\n5. 邊界條件或反向可能\n6. 結論", "hard", t)
+    else:  # creative — the "apply this theory to something absurd" kind
+        styles = [
+            lambda t, s: (f"請以{t}分析「{s}」：誰是關鍵行動者、他們之間的關係對應理論中的什麼概念？依此理論會預測接下來發生什麼？這個理論在此情境解釋不到的是什麼？最後說明這個分析對管理研究的啟示。", "hard"),
+            lambda t, s: (f"假如{t}的核心假設不成立，「{s}」會變成什麼樣子？請先說明該核心假設，再推演結果，並據此評論此理論的適用範圍。", "hard"),
+            lambda t, s: (f"請分別用{t}與另一個你熟悉的理論，對「{s}」提出相反的預測，說明你支持哪一個，以及要怎麼蒐集資料判斷誰對。", "hard"),
+            lambda t, s: (f"如果你是研究者，要用{t}把「{s}」寫成一篇研究：研究問題、自變數與依變數、一條假設、以及最可能被審稿人質疑的地方各是什麼？", "medium"),
+        ]
+        chosen_s = [scenario] if scenario else _pick(SCENARIOS, count, rng)
+        for i in range(count):
+            t = theories[i % len(theories)] if theory else rng.choice(theories)
+            s = chosen_s[i % len(chosen_s)]
+            text, level = styles[i % len(styles)](t, s)
+            add(text, f"1. {t}的核心假設（先講清楚才能套用）\n2. 情境對應：誰是誰、什麼是資源、什麼是規則\n3. 依理論推論會發生什麼，並說明為什麼\n4. 理論在此情境解釋不到或需修正之處\n5. 回到學術：對研究或管理實務的啟示",
+                level, f"{t} × {s}")
+    return out[:count]  # the built-in templates are Chinese; the AI generator writes English when asked
+
+
+def generate_prompt(qtype: str, snapshot: dict, lang: str, count: int, theory: str = "", scenario: str = "") -> tuple[str, str]:
+    language = "English" if lang == "en" else "Traditional Chinese (Taiwan)"
+    kinds = {"explain": "explain-and-discuss questions", "compare": "compare-and-contrast questions on two related concepts",
+             "critique": "questions asking to critique a specific paper's design and argument",
+             "apply": "questions asking to apply a named theory to the student's own research variables",
+             "creative": "questions that apply a management theory to an unexpected everyday or pop-culture situation, the kind a playful professor sets "
+                         "(map who is who, predict with the theory, find where the theory breaks, return to research implications)"}
+    system = (f"You write graduate management essay exam questions: {count} {kinds.get(qtype, kinds['explain'])}. Each needs a numbered answer outline, "
+              f"one point per line. Write in {language}. Reply with ONE JSON object: "
+              '{"questions": [{"text": str, "outline": str, "difficulty": "easy"|"medium"|"hard", "reason": str}]}.')
+    g = snapshot.get("grounding") or {}
+    facts = [f"Thesis title: {(snapshot.get('topic') or {}).get('title', '')}", f"Main theory: {g.get('main_theory', '')}",
+             "Variables: " + "; ".join(f"{v['symbol']} {v.get('name_zh') or v.get('name_en')} ({v['role']})" for v in snapshot.get("variables", [])[:12]),
+             "Papers: " + " | ".join(p["title"][:100] for p in snapshot.get("papers", [])[:10])]
+    if theory:
+        facts.append(f"Use this theory: {theory}")
+    if scenario:
+        facts.append(f"Use this situation: {scenario}")
+    return system, "\n".join(facts)
+
+
+def build_mock(snapshot: dict, count: int = 4, minutes: int = 0, folder: str = "", mode: str = "mixed", seed: int | None = None) -> dict:
+    """Choose questions for one mock paper. mixed: spread difficulty and types; weak: lowest recent scores and due reviews first;
+    random: any. Returns {question_ids, minutes, title}."""
+    import datetime
+    import random
+    rng = random.Random(seed)
+    pool = [q for q in snapshot.get("questions", []) if not folder or (q.get("folder") or "") == folder]
+    if not pool:
+        return {"question_ids": [], "minutes": 0, "title": ""}
+    count = max(1, min(count, len(pool), 10))
+    today = datetime.date.today().isoformat()
+    if mode == "weak":
+        key = lambda q: ((q.get("review_date") or "9999") > today, q["status"] == "new", q.get("score") or 0)  # noqa: E731
+        chosen = sorted(pool, key=lambda q: (key(q)[0], -1 if q["status"] != "new" else 0, q.get("score") or 0))[:count]
+    elif mode == "random":
+        chosen = rng.sample(pool, count)
+    else:
+        by_level = {lv: [q for q in pool if (q.get("difficulty") or "medium") == lv] for lv in ("easy", "medium", "hard")}
+        plan = (["easy"] + ["medium"] * max(0, count - 2) + ["hard"])[:count] if count > 1 else ["medium"]
+        chosen, used_types = [], set()
+        for lv in plan:
+            options = [q for q in (by_level.get(lv) or pool) if q not in chosen] or [q for q in pool if q not in chosen]
+            options.sort(key=lambda q: ((q.get("qtype") or qtype_of(q["text"])) in used_types, rng.random()))
+            pick = options[0]
+            chosen.append(pick)
+            used_types.add(pick.get("qtype") or qtype_of(pick["text"]))
+    total = minutes or sum(q.get("minutes") or 30 for q in chosen)
+    title = f"模擬考 {today}" + (f"｜{folder}" if folder else "")
+    return {"question_ids": [q["id"] for q in chosen], "minutes": total, "title": title}

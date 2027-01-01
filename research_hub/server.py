@@ -798,16 +798,69 @@ def make_handler(app: App):
                 answer = str(data.get("answer") or "")[:20000]
                 if not answer.strip():
                     raise ValidationError("write an answer first")
-                result = exam.coverage(question.get("outline") or "", answer)
+                return self._json(200, self._grade(question, answer, lang, bool(data.get("ai"))))
+            if path == "/api/exam/generate":
+                data = self._payload()
+                qtype = data.get("qtype") if data.get("qtype") in exam.QTYPES else "creative"
+                lang = "en" if data.get("lang") == "en" else "zh"
+                count = max(1, min(8, int(data.get("count") or 4)))
+                theory, scenario = str(data.get("theory") or "").strip()[:60], str(data.get("scenario") or "").strip()[:120]
+                snap = store.snapshot()
                 if data.get("ai"):
-                    out = self._ai_json(*exam.grade_prompt(question, answer, lang))
-                    try:
-                        result["score"] = max(0, min(100, int(out.get("score"))))
-                    except (TypeError, ValueError):
-                        pass
-                    result.update(method="ai", strengths=str(out.get("strengths") or "")[:2000], gaps=str(out.get("gaps") or "")[:2000],
-                                  tip=str(out.get("rewrite_tip") or "")[:2000])
-                return self._json(200, result)
+                    out = self._ai_json(*exam.generate_prompt(qtype, snap, lang, count, theory, scenario))
+                    items = [{"text": str(q.get("text") or "")[:2000], "outline": str(q.get("outline") or "")[:4000], "reason": str(q.get("reason") or "")[:200],
+                              "difficulty": q.get("difficulty") if q.get("difficulty") in ("easy", "medium", "hard") else "medium",
+                              "qtype": qtype, "rubric": exam.rubric_text(qtype, lang)}
+                             for q in (out.get("questions") or []) if isinstance(q, dict) and str(q.get("text") or "").strip()][:count]
+                    if items:
+                        return self._json(200, {"questions": items, "method": "ai"})
+                return self._json(200, {"questions": exam.generate_typed(qtype, snap, lang, count, theory=theory, scenario=scenario), "method": "rules"})
+            if path == "/api/exam/mock":
+                data = self._payload()
+                plan = exam.build_mock(store.snapshot(), int(data.get("count") or 4), int(data.get("minutes") or 0),
+                                       str(data.get("folder") or "")[:120], str(data.get("mode") or "mixed"))
+                if not plan["question_ids"]:
+                    raise ValidationError("no questions to build a mock exam from — add or load questions first")
+                res = store.apply_ops([{"op": "create", "entity": "mock", "data": {"title": plan["title"], "minutes": plan["minutes"],
+                                        "question_ids": ",".join(map(str, plan["question_ids"])), "status": "draft"}}], actor="user")
+                return self._json(200, {"id": res[0]["id"], **plan})
+            if path == "/api/exam/mock/submit":
+                data = self._payload()
+                mock = store.get("mock", int(data.get("id") or 0))
+                if not mock:
+                    raise ValidationError("unknown mock exam")
+                lang = "en" if data.get("lang") == "en" else "zh"
+                answers = {str(k): str(v or "")[:20000] for k, v in (data.get("answers") or {}).items()}
+                ids = [int(x) for x in (mock["question_ids"] or "").split(",") if x.strip().isdigit()]
+                results, ops = [], []
+                for qid in ids:
+                    question = store.get("question", qid)
+                    if not question:
+                        continue
+                    answer = answers.get(str(qid), "")
+                    r = self._grade(question, answer, lang, bool(data.get("ai"))) if answer.strip() else \
+                        {"score": 0, "breakdown": [], "coverage": 0, "hit": [], "missed": [], "method": "blank"}
+                    results.append({"id": qid, **r})
+                    ops.append({"op": "create", "entity": "attempt", "data": {"question_id": qid, "answer": answer, "score": r["score"], "coverage": r.get("coverage", 0),
+                                "mock_id": mock["id"], "seconds": int(data.get("seconds") or 0) // max(1, len(ids)),
+                                "breakdown": json.dumps(r.get("breakdown", []), ensure_ascii=False)[:8000]}})
+                    ops.append({"op": "update", "entity": "question", "id": qid, "data": {"answer": answer, "score": r["score"],
+                                "status": "mastered" if r["score"] >= 80 else "practiced"}})
+                total = round(sum(r["score"] for r in results) / len(results)) if results else 0
+                ops.append({"op": "update", "entity": "mock", "id": mock["id"], "data": {"status": "done", "score": total, "seconds": int(data.get("seconds") or 0)}})
+                store.apply_ops(ops, actor="user")
+                return self._json(200, {"score": total, "results": results})
+            if path == "/api/export/mock-docx":
+                data = self._payload()
+                mock = store.get("mock", int(data.get("id") or 0))
+                if not mock:
+                    raise ValidationError("unknown mock exam")
+                ids = [int(x) for x in (mock["question_ids"] or "").split(",") if x.strip().isdigit()]
+                questions = [q for q in (store.get("question", i) for i in ids) if q]
+                blob = thesis.build_exam(mock, questions, {"key": bool(data.get("key")), "lang": data.get("lang") or "zh",
+                                                           "school": str(data.get("school") or "")[:120], "course": str(data.get("course") or "")[:120]})
+                name = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", "_", mock["title"])[:120] + (" 解答" if data.get("key") else "") + ".docx"
+                return self._json(200, {"url": f"/api/exports/{app.add_export(blob, name)}", "name": name})
             if path == "/api/checkin":
                 return self._json(200, self._checkin(self._payload()))
             if path == "/api/watch/scan":
@@ -899,6 +952,26 @@ def make_handler(app: App):
             return result
 
         # ---------------------------------------------------------- slide text by the AI assistant
+        def _grade(self, question: dict, answer: str, lang: str, ai: bool) -> dict:
+            """Rubric breakdown (rules), replaced by the AI assistant's per-criterion judgment when it is asked for and works."""
+            result = exam.grade_rubric(question, answer)
+            if ai:
+                out = self._ai_json(*exam.grade_rubric_prompt(question, answer, lang))
+                by = {str(c.get("name")): c for c in (out.get("criteria") or []) if isinstance(c, dict)}
+                for row in result["breakdown"]:
+                    c = by.get(row["name"])
+                    if c is not None:
+                        try:
+                            row["earned"] = max(0, min(row["points"], int(c.get("earned"))))
+                        except (TypeError, ValueError):
+                            pass
+                        row["note"] = str(c.get("note") or "")[:300]
+                possible = sum(r["points"] for r in result["breakdown"]) or 1
+                result["score"] = round(100 * sum(r["earned"] for r in result["breakdown"]) / possible)
+                result.update(method="ai", strengths=str(out.get("strengths") or "")[:2000], gaps=str(out.get("gaps") or "")[:2000],
+                              tip=str(out.get("rewrite_tip") or "")[:2000])
+            return result
+
         def _ai_text(self, system: str, user: str) -> str:
             cfg = integ.ai_config(store.settings())
             if not cfg:
