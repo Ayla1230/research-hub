@@ -332,6 +332,61 @@ def build(snapshot: dict, raw: dict | None = None) -> bytes:
     return out.getvalue()
 
 
+def build_exam(mock: dict, questions: list[dict], raw: dict | None = None) -> bytes:
+    """A printable mock exam paper: header, instructions, numbered questions with points and answer space.
+    With key=True it is the answer key instead: each question with its answer outline and rubric."""
+    from . import exam as exam_mod
+    raw = raw or {}
+    opt = options({"lang": raw.get("lang") or "zh"})
+    en = opt["lang"] == "en"
+    L = (lambda zh, e: e) if en else (lambda zh, e: zh)
+    key = bool(raw.get("key"))
+    n = len(questions) or 1
+    points = [100 // n + (1 if i < 100 % n else 0) for i in range(n)]
+    body = [para(runs=run(raw.get("school") or "", bold=True), style="Cover") if raw.get("school") else "",
+            para(runs=run((raw.get("course") + "　") if raw.get("course") else "", bold=True) + run(mock.get("title") or L("模擬考", "Mock exam"), bold=True), style="FrontTitle"),
+            para(L(f"作答時間：{mock.get('minutes') or 30 * n} 分鐘　　總分：100 分　　共 {len(questions)} 題", f"Time: {mock.get('minutes') or 30 * n} min    Total: 100    {len(questions)} questions"), BODY_ID, align="center")]
+    if key:
+        body.append(para(runs=run(L("【解答與評分標準】", "[Answer key and rubric]"), bold=True), style=BODY_ID, align="center"))
+    else:
+        body.append(para(L("姓名：＿＿＿＿＿＿＿＿　　學號：＿＿＿＿＿＿＿＿", "Name: ____________    ID: ____________"), BODY_ID, align="center"))
+        body.append(para(L("說明：請依題號作答，論述需有定義、理論依據、分點論證與例子，最後提出結論。", "Answer every question with definitions, theory, structured argument, an example and a conclusion."), BODY_ID))
+    for i, q in enumerate(questions):
+        qtype = q.get("qtype") or exam_mod.qtype_of(q.get("text", ""))
+        tag = exam_mod.QTYPES.get(qtype, ("", ""))[1 if en else 0]
+        body.append(para(runs=run(f"{i + 1}. ", bold=True) + run(f"（{points[i]} 分{('，' + tag) if tag else ''}）" if not en else f"({points[i]} points{', ' + tag if tag else ''}) ") + run(q["text"]),
+                         style=BODY_ID, before=12))
+        if key:
+            if (q.get("outline") or "").strip():
+                body.append(para(runs=run(L("答題架構", "Outline"), bold=True), style=BODY_ID))
+                for line in _paras(q["outline"]):
+                    body.append(para(line, BODY_ID, indent=1))
+            rubric = exam_mod.parse_rubric(q.get("rubric") or "", qtype)
+            rows = [[L("評分項目", "Criterion"), L("配分", "Points"), L("得分要件", "What earns the points")]]
+            total = sum(c["points"] for c in rubric) or 100
+            rows += [[c["name"], str(round(points[i] * c["points"] / total)), c["desc"]] for c in rubric]
+            body.append(table(rows, [2200, 1000, 5300]))
+            body.append(para("", BODY_ID))
+        else:
+            for _ in range(8):
+                body.append(para("", BODY_ID))
+    final = section(fmt="decimal", start=1, footer="rId3", header=None, opt=opt).replace('<w:type w:val="nextPage"/>', "")
+    document = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {W}><w:body>{"".join(body)}{final}</w:body></w:document>'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", CONTENT_TYPES)
+        z.writestr("_rels/.rels", RELS)
+        z.writestr("word/_rels/document.xml.rels", DOC_RELS)
+        z.writestr("word/document.xml", document)
+        z.writestr("word/styles.xml", styles(opt))
+        z.writestr("word/settings.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {W}/>')
+        z.writestr("word/header1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {W}>{para("", "Header")}</w:hdr>')
+        z.writestr("word/footer1.xml", f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr {W}>{para(runs=field("PAGE", "1"), style="Footer")}</w:ftr>')
+        z.writestr("docProps/core.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+                   f'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{escape(mock.get("title") or "")}</dc:title></cp:coreProperties>')
+    return out.getvalue()
+
+
 BODY_ID = "ThesisBody0"  # style id must be ASCII; its display name in Word is 論文設定0
 
 

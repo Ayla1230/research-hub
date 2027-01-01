@@ -95,7 +95,7 @@ The Design check tab follows Bono & McNamara (2011): five pre-submission design 
 
 A section of its own. **Questions from an uploaded paper**: drop a PDF, .docx or .txt; the hub detects the title, methods, labelled hypotheses and key terms and drafts essay questions with outlines — only the ones you tick are saved (tick AI for questions written from the text). PDFs are read by the built-in reader (Chinese included); scanned PDFs have no text.
 
-Folders for questions and readings, question prediction (rules or AI), question analysis with an answer outline, reading analysis from 5C notes, and timed essay practice graded by outline coverage (plus AI comments when available). Every hand-in is kept, so each question shows its score history; Weak spots ranks folders by average latest score; a spaced-review schedule (1→3→7→14→30→60 days, back to tomorrow after a weak answer) drives the Review today list for questions and papers. A 16-question research-methods starter bank (in Chinese, original wording) is included.
+Folders for questions and readings, question prediction (rules or AI), question analysis with an answer outline, reading analysis from 5C notes, and timed essay practice graded by outline coverage (plus AI comments when available). Every hand-in is kept, so each question shows its score history; Weak spots ranks folders by average latest score; a spaced-review schedule (1→3→7→14→30→60 days, back to tomorrow after a weak answer) drives the Review today list for questions and papers. Question types (explain, compare, critique, apply, and creative: a theory applied to an unexpected situation) each carry an editable rubric, and answers are graded criterion by criterion. Mock exams bundle 2–6 questions (mixed, weak spots first or random) into one timed paper, graded by rubric and exportable to Word with a separate answer key. A 45-question research-methods starter bank (in Chinese, original wording) is included.
 
 ## Voice podcast
 
@@ -173,7 +173,7 @@ Interactive diagrams generated and validated with [archify](https://github.com/t
 
 ## Design
 
-The icon is a silhouette of a squirrel holding a nut (`research_hub/web/favicon.svg`, `squirrel.svg`). The visual design follows the [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) design-system recommendation: Minimalism & Swiss style, IBM Plex Sans + JetBrains Mono (Noto Sans TC for Chinese), white-first, hairline borders, a single ink-blue accent, mono micro-labels and a dotted grid; meets its pre-delivery checklist (SVG icons, 4.5:1 contrast, visible focus, keyboard support, `prefers-reduced-motion`, responsive 375–1440px).
+The icon is a white acorn on black (`research_hub/web/favicon.svg`). The visual design follows the [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) design-system recommendation: Minimalism & Swiss style, IBM Plex Sans + JetBrains Mono (Noto Sans TC for Chinese), white-first, hairline borders, a single ink-blue accent, mono micro-labels and a dotted grid; meets its pre-delivery checklist (SVG icons, 4.5:1 contrast, visible focus, keyboard support, `prefers-reduced-motion`, responsive 375–1440px).
 
 ## Development
 
