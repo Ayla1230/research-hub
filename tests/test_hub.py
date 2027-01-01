@@ -950,6 +950,21 @@ class TopicThesisTests(unittest.TestCase):
         self.assertFalse(any("criteria" in t for t in texts) or any("評論這樣的研究設計" in t for t in texts), texts)
         self.assertTrue(all(q["rubric"] and q["qtype"] for q in r["questions"]))
 
+    def test_questions_from_an_experiment_paper(self):
+        text = ("RESEARCH ARTICLE\nGreenwashing and environmental communication: Effects on\nstakeholders' perceptions\nAuthor One\nAbstract\n"
+                + "We ran an experiment with random assignment; participants were assigned to conditions. " * 4
+                + "We have identified and tested eight conditions. The experiment took place in three steps.\n"
+                + "H2. A misleading communication will have a significantly different effect on trust.\n"
+                + "H1. A misleading communication belonging to different levels of greenwashing will have a signifi-\ncantly different influence on perceptions.\n")
+        r = exam.from_paper_rules(text, "g.pdf")
+        f, texts = r["facts"], [q["text"] for q in r["questions"]]
+        self.assertEqual(f["title"], "Greenwashing and environmental communication: Effects on stakeholders' perceptions")
+        self.assertEqual([h["label"] for h in f["stated"]], ["H1", "H2"])
+        self.assertIn("significantly different influence", f["stated"][0]["text"])  # the hyphenated line break is joined
+        self.assertTrue(any("H1 主張" in t for t in texts) and any("2 個假設（H1、H2）" in t for t in texts), texts)
+        self.assertTrue(any("8 種實驗情境" in t and "3 個步驟" in t for t in texts), texts)
+        self.assertFalse(any("perceptions corporate" in t for t in texts))
+
     def test_questions_from_paper_text(self):
         text = ("Trust and online shopping intention\nAbstract\nWe surveyed 300 online shoppers with a questionnaire.\n"
                 "H1: Perceived usefulness positively affects purchase intention.\nH2: Trust moderates the relationship between perceived usefulness and purchase intention.\n"

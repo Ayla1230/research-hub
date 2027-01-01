@@ -261,10 +261,12 @@ def paper_facts(text: str, filename: str = "") -> dict:
         title = head[first]
         nxt = head[first + 1] if first + 1 < len(head) else ""
         label = re.search(r"^(?:作者|報告者?|授課|指導|學生|日期|author|advisor|student|date|by)\s*[:：]|教授|研究生|作者|advisor|author|student|university|大學|學系|研究所", nxt, re.I)
-        if nxt and titleish(nxt) and not label and not head[first].endswith((".", "。")) and len(title) < 90:
+        dangling = re.search(r"\b(?:on|of|in|for|and|to|with|between|among|from|the|a|an|across|under|through)$|[:：-]$", title, re.I)
+        if nxt and (titleish(nxt) or (dangling and len(nxt) <= 80 and not re.search(r"\d|@", nxt))) and not label and not head[first].endswith((".", "。")) and len(title) < 90:
             title += ("：" if topic_mod.has_cjk(title) and topic_mod.has_cjk(nxt) else " ") + head[first + 1]  # a wrapped title, or title and subtitle
             last = head[first + 2] if first + 2 < len(head) else ""
-            if last and len(last.split()) <= 3 and re.fullmatch(r"[A-Z][A-Za-z\- ]+", last) and not org.search(last):
+            still_dangling = re.search(r"\b(?:on|of|in|for|and|to|with|between|among|from|the|a|an)$|[:：-]$", title, re.I)
+            if last and (still_dangling or len(last.split()) == 1) and len(last.split()) <= 3 and re.fullmatch(r"[A-Z][A-Za-z\- ]+", last) and not org.search(last):
                 title += " " + last
     return _facts(title, text, filename, lines)
 
@@ -284,9 +286,17 @@ def _facts(title: str, text: str, filename: str, lines: list[str]) -> dict:
         a, b = names.get(r.get("source")), names.get(r.get("target"))
         if r.get("label") and short(a) and short(b):  # only labelled hypotheses (H1, 假設一): prose is too noisy
             hyps.append({"label": r["label"], "source": a, "target": b, "kind": r.get("kind") or "effect"})
+    flat = re.sub(r"[‐\-]\n(?=[a-z])", "", text[:200_000]).replace("\n", " ")
+    stated = []
+    for m in re.finditer(r"\b(H\d{1,2}[a-z]?|Hypothesis\s+\d{1,2}[a-z]?|假設\s*[一二三四五六七八九十\d]+)\s*[.:：)）]\s*([A-Z\u4e00-\u9fff][^。]{20,400}?[.。])", flat):
+        lab = re.sub(r"\s+", " ", m.group(1)).replace("Hypothesis ", "H")
+        if lab not in {h["label"] for h in stated}:
+            stated.append({"label": lab, "text": re.sub(r"\s+", " ", m.group(2)).strip()})
     sample = text[:80_000]
-    words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z\-]{2,}", sample)]
-    pairs = Counter(f"{a} {b}" for a, b in zip(words, words[1:]) if a not in topic_mod.EN_STOP and b not in topic_mod.EN_STOP and len(a) > 3 and len(b) > 3)
+    pairs = Counter()
+    for chunk in re.split(r"[.\n,;:()\[\]?!]", sample):  # pairs never cross a sentence or line break
+        words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z\-]{2,}", chunk)]
+        pairs.update(f"{a} {b}" for a, b in zip(words, words[1:]) if a not in topic_mod.EN_STOP and b not in topic_mod.EN_STOP and len(a) > 3 and len(b) > 3)
     singles = Counter(w for w in topic_mod.tokens(sample, unique=False) if (len(w) > 4 or topic_mod.has_cjk(w)) and len(w) > 1)
     generic = {"author", "journal", "table", "figure", "result", "paper", "article", "example", "research", "researcher", "study", "which", "their", "these",
                "content", "downloaded", "subject", "https", "academy", "management", "chapter", "stage", "press", "university", "would", "could", "should", "other", "about", "there", "where", "have", "been", "were", "also", "more", "than", "such", "they", "many"}
@@ -295,7 +305,8 @@ def _facts(title: str, text: str, filename: str, lines: list[str]) -> dict:
     terms += [w for w, n in singles.most_common(60) if n >= 5 and w not in generic and w not in GENERIC_ZH and not any(c.startswith(w[:5]) for c in covered)][: 8 - len(terms)]
     proper = _proper_nouns(text)
     terms = [t for t in terms if not (set(t.split()) & proper)]
-    facts = {"title": title[:200], "methods": methods[:4], "hypotheses": hyps, "terms": terms, "chars": len(text)}
+    stated.sort(key=lambda h: [int(x) if x.isdigit() else x for x in re.findall(r"\d+|[a-z]", h["label"])])
+    facts = {"title": title[:200], "methods": methods[:4], "hypotheses": hyps, "stated": stated[:8], "terms": terms, "chars": len(text)}
     facts.update(doc_signals(text, lines, proper))
     facts["kind"] = _doc_kind(text, lines, facts)
     return facts
@@ -405,7 +416,7 @@ def _doc_kind(text: str, lines: list[str], f: dict) -> str:
         return "notes"
     if re.search(r"\breview\b|best[- ]practice|meta-analy|文獻回顧|系統性回顧|後設分析", head, re.I):
         return "review"
-    if f.get("hypotheses") or re.search(r"\bhypothes[ie]s\b|假設\s*[一二三四1-9]", text[:60_000], re.I):
+    if f.get("hypotheses") or f.get("stated") or re.search(r"\bhypothes[ie]s\b|假設\s*[一二三四1-9]", text[:60_000], re.I):
         return "empirical"
     if re.search(r"\bframework\b|\bwe propose\b|\bconceptual\b|框架|模型", head, re.I):
         return "conceptual"
@@ -503,6 +514,32 @@ def from_paper_rules(text: str, filename: str = "", folder: str = "", lang: str 
             "1. Define both constructs\n2. The authors' mechanism\n3. Alternative 1: reverse causality or a common cause\n4. Alternative 2: measurement or sample\n5. Designs that rule them out",
             "hard", h["label"] or "hypothesis", "apply")
 
+    if not f["hypotheses"] and f.get("stated"):
+        hs = f["stated"]
+        first = hs[0]
+        add(f"該文 {first['label']} 主張：“{first['text']}” 請說明這個假設的理論推導，並提出至少兩個替代解釋與可以排除它們的研究設計。",
+            f"{first['label']} states: “{first['text']}” Explain the reasoning behind it, offer at least two alternative explanations and designs that rule them out.",
+            "1. 假設中的自變數、依變數與預期方向\n2. 作者的理論機制\n3. 替代解釋一：反向因果或共同原因\n4. 替代解釋二：測量或樣本造成\n5. 如何以設計排除",
+            "1. IV, DV and expected direction\n2. The authors' mechanism\n3. Alternative 1: reverse causality or common cause\n4. Alternative 2: measurement or sample\n5. Designs that rule them out",
+            "hard", first["label"], "apply")
+        if len(hs) >= 2:
+            labels = "、".join(h["label"] for h in hs) if zh else ", ".join(h["label"] for h in hs)
+            add(f"該文提出 {len(hs)} 個假設（{labels}）。請說明這些假設之間的邏輯關係：它們如何共同回答研究問題？哪一個最可能不被支持，為什麼？",
+                f"The paper states {len(hs)} hypotheses ({labels}). How do they fit together to answer the research question? Which is least likely to be supported, and why?",
+                "\n".join(f"{i + 1}. {h['label']}：在檢驗什麼" for i, h in enumerate(hs[:6])) + f"\n{min(len(hs), 6) + 1}. 假設之間的關係（平行、遞進、調節）\n{min(len(hs), 6) + 2}. 最可能不被支持的假設與理由",
+                "\n".join(f"{i + 1}. {h['label']}: what it tests" for i, h in enumerate(hs[:6])) + f"\n{min(len(hs), 6) + 1}. How they relate\n{min(len(hs), 6) + 2}. The weakest one and why",
+                "medium", "hypotheses", "explain")
+    exp_list = next((x for x in f["lists"] if re.search(r"condition|scenario|group|treatment|情境|組別", x["what"], re.I)), None)
+    if any("實驗" in m[0] for m in f["methods"]):
+        steps = next((x for x in f["lists"] if re.search(r"step|stage|步驟|階段", x["what"], re.I)), None)
+        extra_zh = (f"共 {exp_list['n']} 種實驗情境" if exp_list else "") + ("、" if exp_list and steps else "") + (f"分 {steps['n']} 個步驟進行" if steps else "")
+        extra_en = (f"{exp_list['n']} conditions" if exp_list else "") + (", " if exp_list and steps else "") + (f"run in {steps['n']} steps" if steps else "")
+        add(f"該文採用實驗設計{('（' + extra_zh + '）') if extra_zh else ''}。請說明自變數如何操弄、受試者如何分派、依變數如何測量，並評論其內部效度與外部效度。",
+            f"The paper runs an experiment{(' (' + extra_en + ')') if extra_en else ''}. Explain how the IV was manipulated, how participants were assigned, how the DV was measured, and assess internal and external validity.",
+            "1. 自變數與操弄方式（各情境的差異）\n2. 受試者與隨機分派\n3. 操弄檢核\n4. 依變數的測量\n5. 內部效度：混淆、需求特徵\n6. 外部效度：情境與樣本是否能推論到真實利害關係人",
+            "1. IV and manipulation\n2. Participants and random assignment\n3. Manipulation check\n4. DV measures\n5. Internal validity\n6. External validity",
+            "hard", "experiment", "critique")
+
     # ---- by kind of document
     if kind == "review":
         add(f"{name}回顧了哪些研究？請說明作者發現的常見做法與問題，以及提出的主要建議，並評論這些建議是否可行。",
@@ -527,7 +564,7 @@ def from_paper_rules(text: str, filename: str = "", folder: str = "", lang: str 
         add(f"請以 5C 架構說明{name}一文：既有共識、研究缺口、為何重要、作者如何解決，以及主要貢獻。", f"Using the 5C structure, explain {name}: common ground, gap, why it matters, course of action and contribution.",
             "1. Common ground：文獻已知什麼\n2. Complication：缺口、問題或謎題\n3. Concern：為什麼重要\n4. Course of action：研究設計與資料\n5. Contribution：理論與實務貢獻",
             "1. Common ground\n2. Complication: the gap\n3. Concern: why it matters\n4. Course of action: design and data\n5. Contribution", "easy", "5C", "explain")
-        if f["methods"]:
+        if f["methods"] and not any(q["reason"] == "experiment" for q in out):
             m_zh, m_en = "、".join(m[0] for m in f["methods"]), ", ".join(m[1] for m in f["methods"])
             add(f"該文採用{m_zh}。請評論這樣的研究設計能否回答其研究問題，並說明主要限制與改善方式。", f"The paper uses {m_en}. Evaluate whether this design can answer its research question; discuss limits and improvements.",
                 "1. 研究問題的性質（描述、改變、因果）\n2. 設計與問題是否契合（方法契合）\n3. 因果推論三要件是否滿足\n4. 測量：共同方法變異、效度\n5. 樣本與外部效度\n6. 具體改善設計",
