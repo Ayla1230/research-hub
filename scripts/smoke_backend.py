@@ -16,12 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     exe = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "backend" / ("research-hub-backend.exe" if os.name == "nt" else "research-hub-backend")
-    with tempfile.TemporaryDirectory(prefix="research-hub-smoke-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="research-hub-smoke-", ignore_cleanup_errors=True) as tmp:
         log = Path(tmp) / "serve.log"
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
         with log.open("w", encoding="utf-8") as out:
-            proc = subprocess.Popen([str(exe), "serve", "--port", "0", "--no-browser", "--no-watch", "--demo", "--data", str(Path(tmp) / "ws")],
-                                    env=env, stdout=out, stderr=out)
+            proc = subprocess.Popen([str(exe), "serve", "--port", "0", "--no-browser", "--no-watch", "--demo", "--exit-with-stdin",
+                                     "--data", str(Path(tmp) / "ws")], env=env, stdin=subprocess.PIPE, stdout=out, stderr=out)
         try:
             url = None
             for _ in range(240):
@@ -43,8 +43,14 @@ def main() -> None:
             assert state["rqs"], "demo data missing"
             print(f"Frozen service OK: {url} ({len(state['papers'])} demo papers)")
         finally:
-            proc.terminate()
-            proc.wait(timeout=20)
+            # closing stdin must stop the service by itself (the desktop app relies on this)
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                raise RuntimeError("service did not exit when its stdin closed")
+            print("Service exited when stdin closed")
 
 
 if __name__ == "__main__":

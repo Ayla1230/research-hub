@@ -1,7 +1,7 @@
 /* Research Hub desktop: starts the bundled Python service on a free port and shows it in a window.
    Data stays in the same folder as the start.cmd version (~/ResearchHub, or RESEARCH_HUB_HOME). */
 const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
-const { spawn } = require("child_process");
+const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -15,7 +15,7 @@ const zh = () => !/^en/i.test(app.getLocale());
 const L = (a, b) => (zh() ? a : b);
 
 function backendCommand() {
-  const args = ["serve", "--port", "0", "--no-browser", "--lang", zh() ? "zh" : "en"];
+  const args = ["serve", "--port", "0", "--no-browser", "--exit-with-stdin", "--lang", zh() ? "zh" : "en"];
   if (app.isPackaged) {
     const exe = path.join(process.resourcesPath, "backend", process.platform === "win32" ? "research-hub-backend.exe" : "research-hub-backend");
     if (!fs.existsSync(exe)) throw new Error(L("找不到內建的 Research Hub 服務：", "Bundled Research Hub service not found: ") + exe);
@@ -36,7 +36,8 @@ function startBackend() {
     // a one-file build unpacks itself and may be scanned by antivirus on first start
     const timer = setTimeout(() => { done(reject, new Error(L("Research Hub 服務啟動逾時。\n\n", "Research Hub timed out while starting.\n\n") + output.slice(-800))); stopBackend(); }, 120000);
     backend = spawn(launch.command, launch.args, {
-      cwd: launch.cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+      // stdin stays open as a lifeline: the service quits when this app goes away, even after a crash
+      cwd: launch.cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, PYTHONUTF8: "1", PYTHONUNBUFFERED: "1" },
     });
     const read = (chunk) => {
@@ -62,7 +63,12 @@ function stopBackend() {
   if (!backend) return;
   const child = backend;
   backend = undefined;
-  try { child.kill(); } catch (_) { /* already gone */ }
+  try { child.stdin.end(); } catch (_) { /* already closed */ }
+  try {
+    // a one-file Windows build runs as two processes; stop the whole tree
+    if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    else child.kill();
+  } catch (_) { /* already gone */ }
 }
 
 function sameOrigin(target) {
